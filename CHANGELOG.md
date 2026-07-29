@@ -15,6 +15,8 @@ published.
   the saved always-on-top level after frameless window remaps.
 - Use the concise `AI Usage` title in both display modes and remove the
   space-constrained last-updated text from the header.
+- Move the title and smaller controls into a slim compact-mode footer so the
+  minimized view is focused almost entirely on the provider grid.
 
 ## [0.1.0] - 2026-07-24
 

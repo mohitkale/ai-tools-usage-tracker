@@ -65,6 +65,7 @@ class WidgetFormattingTests(unittest.TestCase):
             widget._current_min_window_height(),
             UsageWidget.COMPACT_MIN_WINDOW_HEIGHT,
         )
+        self.assertLess(UsageWidget.COMPACT_MIN_WINDOW_HEIGHT, 100)
 
     def test_compact_cards_use_two_columns(self) -> None:
         self.assertEqual(UsageWidget._compact_grid_position(0), (0, 0))

@@ -412,7 +412,7 @@ class UsageWidget:
     DETAIL_WINDOW_WIDTH = 472
     COMPACT_WINDOW_WIDTH = 320
     DETAIL_MIN_WINDOW_HEIGHT = 170
-    COMPACT_MIN_WINDOW_HEIGHT = 108
+    COMPACT_MIN_WINDOW_HEIGHT = 72
     SCREEN_MARGIN = 80
     WINDOW_STATE_SETTLE_MS = 80
     MANUAL_REFRESH_COOLDOWN_SECONDS = 15.0
@@ -573,10 +573,10 @@ class UsageWidget:
         self._bind_window_drag(self.title_label)
         self._bind_window_drag(self.version_label)
 
-        controls = self.tk.Frame(self.header, bg=self.BG)
-        controls.pack(side="right")
+        self.header_controls = self.tk.Frame(self.header, bg=self.BG)
+        self.header_controls.pack(side="right")
         self.close_button = self._button(
-            controls,
+            self.header_controls,
             "×",
             self.close,
             compact=True,
@@ -585,21 +585,21 @@ class UsageWidget:
         )
         self.close_button.pack(side="right")
         self._button(
-            controls,
+            self.header_controls,
             "↻",
             self.refresh_all,
             compact=True,
             icon=True,
         ).pack(side="right", padx=(0, 5))
         self._button(
-            controls,
+            self.header_controls,
             "⚙",
             self.open_settings,
             compact=True,
             icon=True,
         ).pack(side="right", padx=(0, 5))
         self.compact_button = self._button(
-            controls,
+            self.header_controls,
             "−",
             self.toggle_compact_mode,
             compact=True,
@@ -607,7 +607,12 @@ class UsageWidget:
         )
         self.compact_button.pack(side="right", padx=(0, 5))
 
-        self.tk.Frame(self.root, height=1, bg=self.CARD_BORDER).pack(fill="x")
+        self.header_divider = self.tk.Frame(
+            self.root,
+            height=1,
+            bg=self.CARD_BORDER,
+        )
+        self.header_divider.pack(fill="x")
 
         self.cards = self.tk.Frame(self.root, bg=self.BG)
         self.cards.pack(fill="x", padx=12, pady=(7, 0))
@@ -641,6 +646,72 @@ class UsageWidget:
             fg=self.FAINT,
             font=self._font(7),
         ).pack(side="right")
+
+        self.compact_footer_divider = self.tk.Frame(
+            self.root,
+            height=1,
+            bg=self.CARD_BORDER,
+        )
+        self.compact_footer = self.tk.Frame(self.root, bg=self.BG)
+        compact_title_group = self.tk.Frame(self.compact_footer, bg=self.BG)
+        compact_title_group.pack(side="left")
+        compact_title = self.tk.Label(
+            compact_title_group,
+            text=self.HEADER_TITLE,
+            bg=self.BG,
+            fg=self.TEXT,
+            font=self._font(8, "bold"),
+        )
+        compact_title.pack(side="left")
+        compact_version = self.tk.Label(
+            compact_title_group,
+            text=f"v{__version__}",
+            bg=self.BG,
+            fg=self.FAINT,
+            font=self._font(5, "bold"),
+        )
+        compact_version.pack(side="left", padx=(5, 0), pady=(2, 0))
+        self._bind_window_drag(self.compact_footer)
+        self._bind_window_drag(compact_title_group)
+        self._bind_window_drag(compact_title)
+        self._bind_window_drag(compact_version)
+
+        compact_controls = self.tk.Frame(self.compact_footer, bg=self.BG)
+        compact_controls.pack(side="right")
+        self._button(
+            compact_controls,
+            "×",
+            self.close,
+            compact=True,
+            icon=True,
+            danger=True,
+            miniature=True,
+        ).pack(side="right")
+        self._button(
+            compact_controls,
+            "↻",
+            self.refresh_all,
+            compact=True,
+            icon=True,
+            miniature=True,
+        ).pack(side="right", padx=(0, 4))
+        self._button(
+            compact_controls,
+            "⚙",
+            self.open_settings,
+            compact=True,
+            icon=True,
+            miniature=True,
+        ).pack(side="right", padx=(0, 4))
+        self.compact_footer_button = self._button(
+            compact_controls,
+            "+",
+            self.toggle_compact_mode,
+            compact=True,
+            icon=True,
+            miniature=True,
+        )
+        self.compact_footer_button.pack(side="right", padx=(0, 4))
 
     def _bind_window_drag(self, widget: Any) -> None:
         widget.bind("<ButtonPress-1>", self._start_window_drag)
@@ -781,12 +852,18 @@ class UsageWidget:
         compact: bool = False,
         icon: bool = False,
         danger: bool = False,
+        miniature: bool = False,
     ) -> Any:
         background = self.ACCENT if accent else self.SURFACE
         foreground = "#FFFFFF" if accent else self.RED if danger else self.TEXT
-        height = 26 if icon else 30 if compact else 32
-        width = 26 if icon else max(58, len(text) * 7 + (16 if compact else 20))
-        radius = 5 if icon else 6
+        icon_size = 22 if miniature else 26
+        height = icon_size if icon else 30 if compact else 32
+        width = (
+            icon_size
+            if icon
+            else max(58, len(text) * 7 + (16 if compact else 20))
+        )
+        radius = 4 if miniature else 5 if icon else 6
         try:
             parent_background = parent.cget("bg")
         except self.tk.TclError:
@@ -816,7 +893,10 @@ class UsageWidget:
             height / 2,
             text=text,
             fill=foreground,
-            font=self._font(10 if icon else 8 if compact else 9, "bold"),
+            font=self._font(
+                8 if miniature else 10 if icon else 8 if compact else 9,
+                "bold",
+            ),
             tags="button-text",
         )
         button.bind("<Button-1>", lambda _event: command())
@@ -951,8 +1031,11 @@ class UsageWidget:
         self._render_cards()
 
     def _apply_display_mode(self) -> None:
-        self.compact_button.itemconfigure(
-            "button-text", text="+" if self.compact_mode else "−"
+        toggle_text = "+" if self.compact_mode else "−"
+        self.compact_button.itemconfigure("button-text", text=toggle_text)
+        self.compact_footer_button.itemconfigure(
+            "button-text",
+            text=toggle_text,
         )
         width = self._current_window_width()
         minimum_height = self._current_min_window_height()
@@ -963,17 +1046,28 @@ class UsageWidget:
         self.root.minsize(width, minimum_height)
         self.root.maxsize(width, available_height)
         if self.compact_mode:
-            self.header.pack_configure(padx=12, pady=(9, 7))
-            self.cards.pack_configure(padx=10, pady=(6, 0))
-            self.footer.pack_configure(padx=12, pady=(4, 6))
-            self.title_label.configure(
-                text=self.HEADER_TITLE,
-                font=self._font(12, "bold"),
+            self.header.pack_forget()
+            self.header_divider.pack_forget()
+            self.footer.pack_forget()
+            self.cards.pack_configure(padx=8, pady=(5, 0))
+            self.compact_footer_divider.pack(fill="x")
+            self.compact_footer.pack(
+                fill="x",
+                padx=10,
+                pady=(4, 5),
             )
         else:
-            self.header.pack_configure(padx=16, pady=(13, 10))
+            self.compact_footer.pack_forget()
+            self.compact_footer_divider.pack_forget()
+            self.header.pack(
+                fill="x",
+                padx=16,
+                pady=(13, 10),
+                before=self.cards,
+            )
+            self.header_divider.pack(fill="x", before=self.cards)
             self.cards.pack_configure(padx=12, pady=(7, 0))
-            self.footer.pack_configure(padx=16, pady=(6, 8))
+            self.footer.pack(fill="x", padx=16, pady=(6, 8))
             self.title_label.configure(
                 text=self.HEADER_TITLE,
                 font=self._font(14, "bold"),
