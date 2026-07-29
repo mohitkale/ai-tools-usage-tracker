@@ -58,6 +58,56 @@ class WidgetFormattingTests(unittest.TestCase):
             UsageWidget.COMPACT_WINDOW_WIDTH,
             UsageWidget.DETAIL_WINDOW_WIDTH - 100,
         )
+        self.assertEqual(
+            widget._current_min_window_height(),
+            UsageWidget.COMPACT_MIN_WINDOW_HEIGHT,
+        )
+
+    def test_compact_cards_use_two_columns(self) -> None:
+        self.assertEqual(UsageWidget._compact_grid_position(0), (0, 0))
+        self.assertEqual(UsageWidget._compact_grid_position(1), (0, 1))
+        self.assertEqual(UsageWidget._compact_grid_position(2), (1, 0))
+        self.assertEqual(UsageWidget._compact_grid_position(5), (2, 1))
+        with self.assertRaises(ValueError):
+            UsageWidget._compact_grid_position(-1)
+
+    def test_main_window_is_frameless_on_every_platform(self) -> None:
+        frameless_values = []
+        widget = UsageWidget.__new__(UsageWidget)
+        widget.compact_mode = False
+        widget.settings = SimpleNamespace(always_on_top=True)
+        widget.root = SimpleNamespace(
+            title=lambda _value: None,
+            configure=lambda **_values: None,
+            resizable=lambda *_values: None,
+            attributes=lambda *_values: None,
+            overrideredirect=frameless_values.append,
+            geometry=lambda _value: None,
+            minsize=lambda *_values: None,
+            maxsize=lambda *_values: None,
+            winfo_screenheight=lambda: 900,
+        )
+
+        widget._configure_window()
+
+        self.assertEqual(frameless_values, [True])
+
+    def test_header_drag_repositions_frameless_window(self) -> None:
+        geometries = []
+        widget = UsageWidget.__new__(UsageWidget)
+        widget._drag_offset = None
+        widget.root = SimpleNamespace(
+            winfo_x=lambda: 100,
+            winfo_y=lambda: 200,
+            geometry=geometries.append,
+        )
+
+        widget._start_window_drag(SimpleNamespace(x_root=115, y_root=225))
+        widget._drag_window(SimpleNamespace(x_root=200, y_root=300))
+        widget._stop_window_drag(None)
+
+        self.assertEqual(geometries, ["+185+275"])
+        self.assertIsNone(widget._drag_offset)
 
     def test_retry_bypasses_global_cooldown_and_shows_immediate_feedback(self) -> None:
         scheduled = []

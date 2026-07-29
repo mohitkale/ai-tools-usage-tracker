@@ -82,6 +82,10 @@ PROVIDER_MARKS = {
     "devin": "D",
     "antigravity": "AG",
 }
+COMPACT_PROVIDER_NAMES = {
+    **PROVIDER_NAMES,
+    "github_copilot": "Copilot",
+}
 
 
 class WidgetRuntimeError(RuntimeError):
@@ -404,8 +408,9 @@ class UsageWidget:
     RED = "#F17B82"
     TRACK = "#293344"
     DETAIL_WINDOW_WIDTH = 472
-    COMPACT_WINDOW_WIDTH = 340
-    MIN_WINDOW_HEIGHT = 170
+    COMPACT_WINDOW_WIDTH = 320
+    DETAIL_MIN_WINDOW_HEIGHT = 170
+    COMPACT_MIN_WINDOW_HEIGHT = 108
     SCREEN_MARGIN = 80
     MANUAL_REFRESH_COOLDOWN_SECONDS = 15.0
     RETRY_FEEDBACK_DELAY_MS = 250
@@ -446,6 +451,7 @@ class UsageWidget:
         self.render_job: str | None = None
         self.last_refresh_started = 0.0
         self.compact_mode = False
+        self._drag_offset: tuple[int, int] | None = None
         self.displays = {
             provider_id: (
                 disabled_display(provider_id)
@@ -469,28 +475,18 @@ class UsageWidget:
         self.root.configure(bg=self.BG)
         self.root.resizable(False, False)
         self.root.attributes("-topmost", self.settings.always_on_top)
+        self.root.overrideredirect(True)
         width = self._current_window_width()
-        self.root.geometry(f"{width}x{self.MIN_WINDOW_HEIGHT}")
-        self.root.minsize(width, self.MIN_WINDOW_HEIGHT)
+        minimum_height = self._current_min_window_height()
+        self.root.geometry(f"{width}x{minimum_height}")
+        self.root.minsize(width, minimum_height)
         self.root.maxsize(
             width,
             max(
-                self.MIN_WINDOW_HEIGHT,
+                minimum_height,
                 self.root.winfo_screenheight() - self.SCREEN_MARGIN,
             ),
         )
-        if sys.platform == "darwin":
-            try:
-                self.root.tk.call(
-                    "tk::unsupported::MacWindowStyle",
-                    "style",
-                    self.root._w,
-                    "utility",
-                    "closeBox collapseBox",
-                )
-            except self.tk.TclError:
-                pass
-            self.root.bind("<Command-m>", lambda _event: self.root.iconify())
 
     def _font(self, size: int, weight: str = "normal") -> tuple[str, int, str]:
         return (self.font_family, size, weight)
@@ -502,33 +498,56 @@ class UsageWidget:
             else self.DETAIL_WINDOW_WIDTH
         )
 
+    def _current_min_window_height(self) -> int:
+        return (
+            self.COMPACT_MIN_WINDOW_HEIGHT
+            if self.compact_mode
+            else self.DETAIL_MIN_WINDOW_HEIGHT
+        )
+
     @staticmethod
     def _updated_time_text() -> str:
         local = datetime.now().astimezone()
         return f"Updated {local.strftime('%I:%M %p').lstrip('0')}"
 
     def _build_layout(self) -> None:
-        header = self.tk.Frame(self.root, bg=self.BG)
-        header.pack(fill="x", padx=16, pady=(13, 10))
-        title_group = self.tk.Frame(header, bg=self.BG)
-        title_group.pack(side="left")
+        self.header = self.tk.Frame(self.root, bg=self.BG)
+        self.header.pack(fill="x", padx=16, pady=(13, 10))
+        self.title_group = self.tk.Frame(
+            self.header,
+            bg=self.BG,
+        )
+        self.title_group.pack(side="left")
         self.title_label = self.tk.Label(
-            title_group,
+            self.title_group,
             text="AI Tools Usage Tracker",
             bg=self.BG,
             fg=self.TEXT,
             font=self._font(14, "bold"),
         )
         self.title_label.pack(anchor="w")
-        controls = self.tk.Frame(header, bg=self.BG)
+        self._bind_window_drag(self.header)
+        self._bind_window_drag(self.title_group)
+        self._bind_window_drag(self.title_label)
+
+        controls = self.tk.Frame(self.header, bg=self.BG)
         controls.pack(side="right")
+        self.close_button = self._button(
+            controls,
+            "×",
+            self.close,
+            compact=True,
+            icon=True,
+            danger=True,
+        )
+        self.close_button.pack(side="right")
         self._button(
             controls,
             "↻",
             self.refresh_all,
             compact=True,
             icon=True,
-        ).pack(side="right")
+        ).pack(side="right", padx=(0, 5))
         self._button(
             controls,
             "⚙",
@@ -558,10 +577,10 @@ class UsageWidget:
         self.cards = self.tk.Frame(self.root, bg=self.BG)
         self.cards.pack(fill="x", padx=12, pady=(7, 0))
 
-        footer = self.tk.Frame(self.root, bg=self.BG)
-        footer.pack(fill="x", padx=16, pady=(6, 8))
+        self.footer = self.tk.Frame(self.root, bg=self.BG)
+        self.footer.pack(fill="x", padx=16, pady=(6, 8))
         privacy_dot = self.tk.Canvas(
-            footer,
+            self.footer,
             width=8,
             height=8,
             bg=self.BG,
@@ -570,7 +589,7 @@ class UsageWidget:
         privacy_dot.pack(side="left", pady=2)
         privacy_dot.create_oval(1, 1, 7, 7, fill=self.GREEN, outline="")
         self.tk.Label(
-            footer,
+            self.footer,
             text=(
                 "Synthetic demo · no provider access"
                 if self.demo_mode
@@ -581,12 +600,34 @@ class UsageWidget:
             font=self._font(7),
         ).pack(side="left", padx=(5, 0))
         self.tk.Label(
-            footer,
+            self.footer,
             textvariable=self.provider_count_text,
             bg=self.BG,
             fg=self.FAINT,
             font=self._font(7),
         ).pack(side="right")
+
+    def _bind_window_drag(self, widget: Any) -> None:
+        widget.bind("<ButtonPress-1>", self._start_window_drag)
+        widget.bind("<B1-Motion>", self._drag_window)
+        widget.bind("<ButtonRelease-1>", self._stop_window_drag)
+
+    def _start_window_drag(self, event: Any) -> None:
+        self._drag_offset = (
+            int(event.x_root) - self.root.winfo_x(),
+            int(event.y_root) - self.root.winfo_y(),
+        )
+
+    def _drag_window(self, event: Any) -> None:
+        if self._drag_offset is None:
+            return
+        offset_x, offset_y = self._drag_offset
+        x = int(event.x_root) - offset_x
+        y = int(event.y_root) - offset_y
+        self.root.geometry(f"+{x}+{y}")
+
+    def _stop_window_drag(self, _event: Any) -> None:
+        self._drag_offset = None
 
     def _rounded_shape(
         self,
@@ -704,9 +745,10 @@ class UsageWidget:
         accent: bool = False,
         compact: bool = False,
         icon: bool = False,
+        danger: bool = False,
     ) -> Any:
         background = self.ACCENT if accent else self.SURFACE
-        foreground = "#FFFFFF" if accent else self.TEXT
+        foreground = "#FFFFFF" if accent else self.RED if danger else self.TEXT
         height = 30 if compact else 32
         width = 30 if icon else max(58, len(text) * 7 + (16 if compact else 20))
         try:
@@ -723,7 +765,13 @@ class UsageWidget:
             borderwidth=0,
             takefocus=1,
         )
-        border = self.ACCENT if accent else self.CARD_BORDER
+        border = (
+            self.RED
+            if danger
+            else self.ACCENT
+            if accent
+            else self.CARD_BORDER
+        )
         self._rounded_surface(
             button, width, height, 6, background, border, tag="button-bg"
         )
@@ -738,7 +786,13 @@ class UsageWidget:
         button.bind("<Button-1>", lambda _event: command())
         button.bind("<Return>", lambda _event: command())
         button.bind("<space>", lambda _event: command())
-        hover = self.CARD_HOVER if not accent else "#6979EE"
+        hover = (
+            "#3B2328"
+            if danger
+            else self.CARD_HOVER
+            if not accent
+            else "#6979EE"
+        )
         button.bind(
             "<Enter>",
             lambda _event: self._rounded_surface(
@@ -765,11 +819,19 @@ class UsageWidget:
         )
         if not visible_providers:
             self._render_empty_state()
-        for provider_id in visible_providers:
-            display = self.displays[provider_id]
-            if self.compact_mode:
-                self._render_compact_card(display)
-            else:
+        elif self.compact_mode:
+            self.cards.grid_columnconfigure(0, weight=1, uniform="compact-card")
+            self.cards.grid_columnconfigure(1, weight=1, uniform="compact-card")
+            for index, provider_id in enumerate(visible_providers):
+                row, column = self._compact_grid_position(index)
+                self._render_compact_card(
+                    self.displays[provider_id],
+                    row=row,
+                    column=column,
+                )
+        else:
+            for provider_id in visible_providers:
+                display = self.displays[provider_id]
                 self._render_card(display)
         self.root.after_idle(self._fit_window_to_content)
 
@@ -782,6 +844,12 @@ class UsageWidget:
             for provider_id in PROVIDER_ORDER
             if provider_id in enabled_providers
         )
+
+    @staticmethod
+    def _compact_grid_position(index: int) -> tuple[int, int]:
+        if index < 0:
+            raise ValueError("compact provider index cannot be negative")
+        return divmod(index, 2)
 
     def _render_empty_state(self) -> None:
         empty = self.tk.Frame(
@@ -810,9 +878,10 @@ class UsageWidget:
         if self.closed:
             return
         self.root.update_idletasks()
-        requested = max(self.root.winfo_reqheight(), self.MIN_WINDOW_HEIGHT)
+        minimum_height = self._current_min_window_height()
+        requested = max(self.root.winfo_reqheight(), minimum_height)
         available = max(
-            self.MIN_WINDOW_HEIGHT,
+            minimum_height,
             self.root.winfo_screenheight() - self.SCREEN_MARGIN,
         )
         if requested > available and not self.compact_mode:
@@ -838,19 +907,26 @@ class UsageWidget:
             "button-text", text="+" if self.compact_mode else "−"
         )
         width = self._current_window_width()
+        minimum_height = self._current_min_window_height()
         available_height = max(
-            self.MIN_WINDOW_HEIGHT,
+            minimum_height,
             self.root.winfo_screenheight() - self.SCREEN_MARGIN,
         )
-        self.root.minsize(width, self.MIN_WINDOW_HEIGHT)
+        self.root.minsize(width, minimum_height)
         self.root.maxsize(width, available_height)
         if self.compact_mode:
+            self.header.pack_configure(padx=12, pady=(9, 7))
+            self.cards.pack_configure(padx=10, pady=(6, 0))
+            self.footer.pack_configure(padx=12, pady=(4, 6))
             self.title_label.configure(
                 text="AI Usage",
                 font=self._font(12, "bold"),
             )
             self.updated_label.pack_forget()
         else:
+            self.header.pack_configure(padx=16, pady=(13, 10))
+            self.cards.pack_configure(padx=12, pady=(7, 0))
+            self.footer.pack_configure(padx=16, pady=(6, 8))
             self.title_label.configure(
                 text="AI Tools Usage Tracker",
                 font=self._font(14, "bold"),
@@ -943,51 +1019,68 @@ class UsageWidget:
     @staticmethod
     def _compact_summary(display: ProviderDisplay) -> str:
         if not display.windows:
-            return display.status_text
+            return {
+                "Waiting for data": "Waiting",
+                "Code setup required": "Setup",
+                "Local data unavailable": "Unavailable",
+                "Sign-in required": "Sign in",
+            }.get(display.status_text, display.status_text)
         window = display.windows[0]
         if window.used_percent is not None:
             return f"{max(100 - window.used_percent, 0):.0f}% left"
-        return window.amount_text
+        return window.amount_text.replace(" remaining", " left")
 
-    def _render_compact_card(self, display: ProviderDisplay) -> None:
+    def _render_compact_card(
+        self,
+        display: ProviderDisplay,
+        *,
+        row: int,
+        column: int,
+    ) -> None:
         card = self.tk.Frame(
             self.cards,
             bg=self.CARD,
             highlightbackground=self.CARD_BORDER,
             highlightthickness=1,
         )
-        card.pack(fill="x", pady=2)
-        dot = self.tk.Canvas(
-            card,
-            width=10,
-            height=10,
-            bg=self.CARD,
-            highlightthickness=0,
-            borderwidth=0,
+        card.grid(
+            row=row,
+            column=column,
+            sticky="ew",
+            padx=(0, 2) if column == 0 else (2, 0),
+            pady=2,
         )
-        dot.pack(side="left", padx=(10, 8), pady=10)
-        dot.create_oval(
-            1,
-            1,
-            9,
-            9,
-            fill=PROVIDER_COLORS[display.provider_id],
-            outline="",
-        )
-        self.tk.Label(
-            card,
-            text=display.display_name,
-            bg=self.CARD,
-            fg=self.TEXT,
-            font=self._font(9, "bold"),
-        ).pack(side="left")
         self.tk.Label(
             card,
             text=self._compact_summary(display),
             bg=self.CARD,
             fg=self.GREEN if display.windows else self.MUTED,
-            font=self._font(8, "bold"),
-        ).pack(side="right", padx=10)
+            font=self._font(7, "bold"),
+        ).pack(side="right", padx=(3, 8))
+        dot = self.tk.Canvas(
+            card,
+            width=8,
+            height=8,
+            bg=self.CARD,
+            highlightthickness=0,
+            borderwidth=0,
+        )
+        dot.pack(side="left", padx=(8, 5), pady=9)
+        dot.create_oval(
+            1,
+            1,
+            7,
+            7,
+            fill=PROVIDER_COLORS[display.provider_id],
+            outline="",
+        )
+        self.tk.Label(
+            card,
+            text=COMPACT_PROVIDER_NAMES[display.provider_id],
+            bg=self.CARD,
+            fg=self.TEXT,
+            font=self._font(7, "bold"),
+        ).pack(side="left")
 
     def _render_card(self, display: ProviderDisplay) -> None:
         card = self.tk.Frame(
