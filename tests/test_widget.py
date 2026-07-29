@@ -25,6 +25,9 @@ from ai_usage_tracker.widget import (
 
 
 class WidgetFormattingTests(unittest.TestCase):
+    def test_header_title_is_consistent_across_display_modes(self) -> None:
+        self.assertEqual(UsageWidget.HEADER_TITLE, "AI Usage")
+
     def test_progress_width_maps_percentage_exactly(self) -> None:
         self.assertEqual(UsageWidget._progress_fill_width(400, 76), 304)
         self.assertEqual(UsageWidget._progress_fill_width(400, -10), 0)

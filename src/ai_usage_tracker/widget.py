@@ -395,6 +395,7 @@ class DemoSettingsStore:
 
 
 class UsageWidget:
+    HEADER_TITLE = "AI Usage"
     BG = "#0A0E14"
     SURFACE = "#111721"
     CARD = "#141B26"
@@ -475,7 +476,7 @@ class UsageWidget:
         self.root.after(200, lambda: self.refresh_all(force=True))
 
     def _configure_window(self) -> None:
-        self.root.title("AI Tools Usage Tracker")
+        self.root.title(self.HEADER_TITLE)
         self.root.configure(bg=self.BG)
         self.root.resizable(False, False)
         self.root.attributes("-topmost", self.settings.always_on_top)
@@ -553,7 +554,7 @@ class UsageWidget:
         self.title_group.pack(side="left")
         self.title_label = self.tk.Label(
             self.title_group,
-            text="AI Tools Usage Tracker",
+            text=self.HEADER_TITLE,
             bg=self.BG,
             fg=self.TEXT,
             font=self._font(14, "bold"),
@@ -605,14 +606,6 @@ class UsageWidget:
             icon=True,
         )
         self.compact_button.pack(side="right", padx=(0, 5))
-        self.updated_label = self.tk.Label(
-            controls,
-            textvariable=self.updated_text,
-            bg=self.BG,
-            fg=self.MUTED,
-            font=self._font(7),
-        )
-        self.updated_label.pack(side="right", padx=(0, 9))
 
         self.tk.Frame(self.root, height=1, bg=self.CARD_BORDER).pack(fill="x")
 
@@ -974,19 +967,17 @@ class UsageWidget:
             self.cards.pack_configure(padx=10, pady=(6, 0))
             self.footer.pack_configure(padx=12, pady=(4, 6))
             self.title_label.configure(
-                text="AI Usage",
+                text=self.HEADER_TITLE,
                 font=self._font(12, "bold"),
             )
-            self.updated_label.pack_forget()
         else:
             self.header.pack_configure(padx=16, pady=(13, 10))
             self.cards.pack_configure(padx=12, pady=(7, 0))
             self.footer.pack_configure(padx=16, pady=(6, 8))
             self.title_label.configure(
-                text="AI Tools Usage Tracker",
+                text=self.HEADER_TITLE,
                 font=self._font(14, "bold"),
             )
-            self.updated_label.pack(side="right", padx=(0, 9))
 
     def _request_render(self) -> None:
         if self.closed or self.render_job is not None:

@@ -13,6 +13,8 @@ published.
 - Hide native window chrome before the widget is first shown, display the app
   version in the custom header, reduce the header control size, and preserve
   the saved always-on-top level after frameless window remaps.
+- Use the concise `AI Usage` title in both display modes and remove the
+  space-constrained last-updated text from the header.
 
 ## [0.1.0] - 2026-07-24
 
