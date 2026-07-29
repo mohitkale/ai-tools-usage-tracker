@@ -109,8 +109,57 @@ cd ai-tools-usage-tracker
 python3 scripts/usage_widget.py
 ```
 
+This command runs the source version for the current session. It does **not**
+build an app bundle, install the app, or add it to Login Items.
+
 If a Homebrew Python installation does not include Tk, install the matching
 `python-tk@<version>` formula.
+
+#### Build, install, and start automatically on macOS
+
+Create the app bundle and copy it to a stable location:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-build.txt
+.venv/bin/python scripts/build_app.py
+ditto "dist/AI Usage Tracker.app" "/Applications/AI Usage Tracker.app"
+```
+
+Quit the running app before replacing its installed bundle.
+
+Register the installed bundle as a macOS Login Item:
+
+```bash
+osascript \
+  -e 'tell application "System Events"' \
+  -e 'try' \
+  -e 'delete login item "AI Usage Tracker"' \
+  -e 'end try' \
+  -e 'make login item at end with properties {path:"/Applications/AI Usage Tracker.app", hidden:false}' \
+  -e 'end tell'
+```
+
+Launch the installed copy immediately with:
+
+```bash
+open "/Applications/AI Usage Tracker.app"
+```
+
+macOS may ask Terminal for permission to manage Login Items. You can verify the
+entry under **System Settings → General → Login Items**.
+
+The Login Item stores an absolute path. Future builds in `dist/` do not
+automatically replace the installed copy. After rebuilding, run the `ditto`
+command again; because the Login Item continues to point to the same
+`/Applications/AI Usage Tracker.app` path, it does not need to be registered
+again.
+
+To remove automatic startup:
+
+```bash
+osascript -e 'tell application "System Events" to delete login item "AI Usage Tracker"'
+```
 
 ### Windows
 
