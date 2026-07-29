@@ -413,6 +413,7 @@ class UsageWidget:
     DETAIL_MIN_WINDOW_HEIGHT = 170
     COMPACT_MIN_WINDOW_HEIGHT = 108
     SCREEN_MARGIN = 80
+    WINDOW_STATE_SETTLE_MS = 80
     MANUAL_REFRESH_COOLDOWN_SECONDS = 15.0
     RETRY_FEEDBACK_DELAY_MS = 250
 
@@ -496,16 +497,29 @@ class UsageWidget:
             return
         self.root.overrideredirect(True)
         self.root.deiconify()
-        self.root.lift()
-        self.root.after_idle(self._enforce_frameless_window)
+        self._enforce_window_state()
+        self.root.after_idle(self._enforce_window_state)
+        self.root.after(
+            self.WINDOW_STATE_SETTLE_MS,
+            self._enforce_window_state,
+        )
 
     def _handle_window_map(self, _event: Any) -> None:
         if not self.closed:
-            self.root.after_idle(self._enforce_frameless_window)
+            self.root.after_idle(self._enforce_window_state)
 
-    def _enforce_frameless_window(self) -> None:
-        if not self.closed and not self.root.overrideredirect():
+    def _enforce_window_state(self) -> None:
+        if self.closed:
+            return
+        if not self.root.overrideredirect():
             self.root.overrideredirect(True)
+        self._apply_window_level()
+
+    def _apply_window_level(self) -> None:
+        topmost = bool(self.settings.always_on_top)
+        self.root.attributes("-topmost", topmost)
+        if topmost:
+            self.root.lift()
 
     def _font(self, size: int, weight: str = "normal") -> tuple[str, int, str]:
         return (self.font_family, size, weight)
@@ -1401,7 +1415,7 @@ class UsageWidget:
             )
             return False
         self.settings = settings
-        self.root.attributes("-topmost", settings.always_on_top)
+        self._apply_window_level()
         return True
 
     def connect_provider(self, provider_id: str) -> None:
@@ -1605,13 +1619,16 @@ def run_widget(
         def finish_smoke_test() -> None:
             root.update_idletasks()
             normal_size = f"{root.winfo_width()}x{root.winfo_height()}"
+            frameless = bool(root.overrideredirect())
+            topmost = bool(root.attributes("-topmost"))
             widget.toggle_compact_mode()
             root.update_idletasks()
             compact_size = f"{root.winfo_width()}x{root.winfo_height()}"
             root.destroy()
             if sys.stdout is not None:
                 print(
-                    f"widget-rendered normal={normal_size} compact={compact_size}"
+                    f"widget-rendered normal={normal_size} compact={compact_size} "
+                    f"frameless={frameless} topmost={topmost}"
                 )
 
         root.after(350, finish_smoke_test)

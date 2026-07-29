@@ -11,7 +11,8 @@ published.
 ### Changed
 
 - Hide native window chrome before the widget is first shown, display the app
-  version in the custom header, and reduce the header control size.
+  version in the custom header, reduce the header control size, and preserve
+  the saved always-on-top level after frameless window remaps.
 
 ## [0.1.0] - 2026-07-24
 

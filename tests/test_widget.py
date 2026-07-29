@@ -106,17 +106,54 @@ class WidgetFormattingTests(unittest.TestCase):
 
         widget = UsageWidget.__new__(UsageWidget)
         widget.closed = False
+        widget.settings = SimpleNamespace(always_on_top=True)
         widget.root = SimpleNamespace(
             overrideredirect=override_redirect,
             deiconify=lambda: events.append("show"),
             lift=lambda: events.append("lift"),
+            attributes=lambda *_values: events.append("topmost"),
             after_idle=lambda callback: callback(),
+            after=lambda _delay, callback: callback(),
         )
 
         widget._show_frameless_window()
 
         self.assertEqual(events[:2], ["frameless", "show"])
         self.assertTrue(frameless)
+
+    def test_window_level_restores_saved_always_on_top_preference(self) -> None:
+        attributes = []
+        lifts = []
+        widget = UsageWidget.__new__(UsageWidget)
+        widget.closed = False
+        widget.settings = SimpleNamespace(always_on_top=True)
+        widget.root = SimpleNamespace(
+            overrideredirect=lambda: True,
+            attributes=lambda *values: attributes.append(values),
+            lift=lambda: lifts.append(True),
+        )
+
+        widget._enforce_window_state()
+
+        self.assertEqual(attributes, [("-topmost", True)])
+        self.assertEqual(lifts, [True])
+
+    def test_window_level_respects_disabled_always_on_top_preference(self) -> None:
+        attributes = []
+        lifts = []
+        widget = UsageWidget.__new__(UsageWidget)
+        widget.closed = False
+        widget.settings = SimpleNamespace(always_on_top=False)
+        widget.root = SimpleNamespace(
+            overrideredirect=lambda: True,
+            attributes=lambda *values: attributes.append(values),
+            lift=lambda: lifts.append(True),
+        )
+
+        widget._enforce_window_state()
+
+        self.assertEqual(attributes, [("-topmost", False)])
+        self.assertEqual(lifts, [])
 
     def test_header_drag_repositions_frameless_window(self) -> None:
         geometries = []
