@@ -11,6 +11,7 @@ import threading
 import time
 from typing import Any, Collection, Mapping, Sequence
 
+from . import __version__
 from .fixtures import all_snapshots
 from .model import ProviderSnapshot
 from .providers.antigravity import read_antigravity_usage
@@ -467,6 +468,8 @@ class UsageWidget:
         self._build_layout()
         self._render_cards()
         self.root.protocol("WM_DELETE_WINDOW", self.close)
+        self.root.bind("<Map>", self._handle_window_map, add="+")
+        self.root.after_idle(self._show_frameless_window)
         self.root.after(120, self._poll_results)
         self.root.after(200, lambda: self.refresh_all(force=True))
 
@@ -487,6 +490,22 @@ class UsageWidget:
                 self.root.winfo_screenheight() - self.SCREEN_MARGIN,
             ),
         )
+
+    def _show_frameless_window(self) -> None:
+        if self.closed:
+            return
+        self.root.overrideredirect(True)
+        self.root.deiconify()
+        self.root.lift()
+        self.root.after_idle(self._enforce_frameless_window)
+
+    def _handle_window_map(self, _event: Any) -> None:
+        if not self.closed:
+            self.root.after_idle(self._enforce_frameless_window)
+
+    def _enforce_frameless_window(self) -> None:
+        if not self.closed and not self.root.overrideredirect():
+            self.root.overrideredirect(True)
 
     def _font(self, size: int, weight: str = "normal") -> tuple[str, int, str]:
         return (self.font_family, size, weight)
@@ -525,10 +544,19 @@ class UsageWidget:
             fg=self.TEXT,
             font=self._font(14, "bold"),
         )
-        self.title_label.pack(anchor="w")
+        self.title_label.pack(side="left")
+        self.version_label = self.tk.Label(
+            self.title_group,
+            text=f"v{__version__}",
+            bg=self.BG,
+            fg=self.FAINT,
+            font=self._font(6, "bold"),
+        )
+        self.version_label.pack(side="left", padx=(6, 0), pady=(3, 0))
         self._bind_window_drag(self.header)
         self._bind_window_drag(self.title_group)
         self._bind_window_drag(self.title_label)
+        self._bind_window_drag(self.version_label)
 
         controls = self.tk.Frame(self.header, bg=self.BG)
         controls.pack(side="right")
@@ -749,8 +777,9 @@ class UsageWidget:
     ) -> Any:
         background = self.ACCENT if accent else self.SURFACE
         foreground = "#FFFFFF" if accent else self.RED if danger else self.TEXT
-        height = 30 if compact else 32
-        width = 30 if icon else max(58, len(text) * 7 + (16 if compact else 20))
+        height = 26 if icon else 30 if compact else 32
+        width = 26 if icon else max(58, len(text) * 7 + (16 if compact else 20))
+        radius = 5 if icon else 6
         try:
             parent_background = parent.cget("bg")
         except self.tk.TclError:
@@ -773,14 +802,14 @@ class UsageWidget:
             else self.CARD_BORDER
         )
         self._rounded_surface(
-            button, width, height, 6, background, border, tag="button-bg"
+            button, width, height, radius, background, border, tag="button-bg"
         )
         button.create_text(
             width / 2,
             height / 2,
             text=text,
             fill=foreground,
-            font=self._font(12 if icon else 8 if compact else 9, "bold"),
+            font=self._font(10 if icon else 8 if compact else 9, "bold"),
             tags="button-text",
         )
         button.bind("<Button-1>", lambda _event: command())
@@ -796,13 +825,25 @@ class UsageWidget:
         button.bind(
             "<Enter>",
             lambda _event: self._rounded_surface(
-                button, width, height, 6, hover, border, tag="button-bg"
+                button,
+                width,
+                height,
+                radius,
+                hover,
+                border,
+                tag="button-bg",
             ),
         )
         button.bind(
             "<Leave>",
             lambda _event: self._rounded_surface(
-                button, width, height, 6, background, border, tag="button-bg"
+                button,
+                width,
+                height,
+                radius,
+                background,
+                border,
+                tag="button-bg",
             ),
         )
         return button
@@ -1548,6 +1589,7 @@ def run_widget(
         root = tk.Tk()
     except tk.TclError as exc:
         raise WidgetRuntimeError("The desktop display is unavailable.") from exc
+    root.withdraw()
     settings_store = DemoSettingsStore() if demo_mode else WidgetSettingsStore(data_dir)
     collector = DemoProviderCollector() if demo_mode else ProviderCollector(data_dir)
     widget = UsageWidget(

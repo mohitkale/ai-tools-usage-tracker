@@ -8,6 +8,11 @@ published.
 
 ## [Unreleased]
 
+### Changed
+
+- Hide native window chrome before the widget is first shown, display the app
+  version in the custom header, and reduce the header control size.
+
 ## [0.1.0] - 2026-07-24
 
 ### Added

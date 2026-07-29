@@ -92,6 +92,32 @@ class WidgetFormattingTests(unittest.TestCase):
 
         self.assertEqual(frameless_values, [True])
 
+    def test_window_is_frameless_before_it_is_shown(self) -> None:
+        events = []
+        frameless = False
+
+        def override_redirect(value=None):
+            nonlocal frameless
+            if value is None:
+                return frameless
+            frameless = bool(value)
+            events.append("frameless")
+            return None
+
+        widget = UsageWidget.__new__(UsageWidget)
+        widget.closed = False
+        widget.root = SimpleNamespace(
+            overrideredirect=override_redirect,
+            deiconify=lambda: events.append("show"),
+            lift=lambda: events.append("lift"),
+            after_idle=lambda callback: callback(),
+        )
+
+        widget._show_frameless_window()
+
+        self.assertEqual(events[:2], ["frameless", "show"])
+        self.assertTrue(frameless)
+
     def test_header_drag_repositions_frameless_window(self) -> None:
         geometries = []
         widget = UsageWidget.__new__(UsageWidget)
