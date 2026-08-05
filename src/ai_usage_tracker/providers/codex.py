@@ -13,6 +13,7 @@ from threading import Thread
 import time
 from typing import Any, BinaryIO
 
+from .. import __version__
 from ..model import DataSource, ProviderSnapshot, QuotaWindow, SnapshotStatus, utc_now
 from ..security import absolute_environment_path
 
@@ -330,7 +331,7 @@ def read_rate_limits(
                         "clientInfo": {
                             "name": "ai-usage-tracker",
                             "title": "AI Usage Tracker",
-                            "version": "0.1.0",
+                            "version": __version__,
                         },
                         "capabilities": {
                             "experimentalApi": True,

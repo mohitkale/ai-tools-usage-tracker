@@ -1163,6 +1163,18 @@ class UsageWidget:
             return f"{max(100 - window.used_percent, 0):.0f}% left"
         return window.amount_text.replace(" remaining", " left")
 
+    @staticmethod
+    def _reset_heading_text(windows: Sequence[WindowDisplay]) -> str | None:
+        reset_texts: list[str] = []
+        for window in windows:
+            if window.reset_text and window.reset_text not in reset_texts:
+                reset_texts.append(window.reset_text)
+        if not reset_texts:
+            return None
+        if len(reset_texts) == 1:
+            return reset_texts[0]
+        return f"{reset_texts[0]} · +{len(reset_texts) - 1}"
+
     def _render_compact_card(
         self,
         display: ProviderDisplay,
@@ -1276,6 +1288,9 @@ class UsageWidget:
         body.pack(side="left", fill="x", expand=True)
         heading = self.tk.Frame(body, bg=self.CARD)
         heading.pack(fill="x")
+        self._status_badge(heading, display.status_text, display.status).pack(
+            side="right"
+        )
         self.tk.Label(
             heading,
             text=display.display_name,
@@ -1283,9 +1298,15 @@ class UsageWidget:
             fg=self.TEXT,
             font=self._font(10, "bold"),
         ).pack(side="left")
-        self._status_badge(heading, display.status_text, display.status).pack(
-            side="right"
-        )
+        reset_heading = self._reset_heading_text(display.windows)
+        if reset_heading:
+            self.tk.Label(
+                heading,
+                text=reset_heading,
+                bg=self.CARD,
+                fg=self.FAINT,
+                font=self._font(6),
+            ).pack(side="left", padx=(8, 0), pady=(2, 0))
 
         if not display.windows:
             detail_row = self.tk.Frame(body, bg=self.CARD)
@@ -1341,11 +1362,6 @@ class UsageWidget:
                 ).pack(side="right", padx=(8, 0))
             return
 
-        reset_texts: list[str] = []
-        for window in display.windows:
-            if window.reset_text and window.reset_text not in reset_texts:
-                reset_texts.append(window.reset_text)
-
         for window in display.windows:
             row = self.tk.Frame(body, bg=self.CARD)
             row.pack(fill="x", pady=(5, 0))
@@ -1382,15 +1398,6 @@ class UsageWidget:
                 font=self._font(8, "bold"),
                 anchor="e",
             ).grid(row=0, column=2, sticky="e")
-
-        if reset_texts:
-            self.tk.Label(
-                body,
-                text=" · ".join(reset_texts),
-                bg=self.CARD,
-                fg=self.FAINT,
-                font=self._font(7),
-            ).pack(anchor="e", pady=(4, 0))
 
     def refresh_all(self, *, force: bool = False) -> None:
         if self.closed:

@@ -8,6 +8,8 @@ published.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-08-06
+
 ### Changed
 
 - Hide native window chrome before the widget is first shown, display the app
@@ -19,6 +21,8 @@ published.
   minimized view is focused almost entirely on the provider grid.
 - Collapse compact mode into one draggable provider row with adaptive width,
   retaining only expand and close controls.
+- Move quota reset information beside provider names to eliminate the mostly
+  empty final line in expanded cards.
 
 ## [0.1.0] - 2026-07-24
 
@@ -43,5 +47,6 @@ published.
 - Demo mode cannot read provider files, launch provider processes, access the
   network, or persist settings.
 
-[Unreleased]: https://github.com/mohitkale/ai-tools-usage-tracker/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/mohitkale/ai-tools-usage-tracker/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/mohitkale/ai-tools-usage-tracker/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/mohitkale/ai-tools-usage-tracker/releases/tag/v0.1.0

@@ -12,6 +12,7 @@ import sys
 from typing import Any, Iterator
 from urllib.parse import quote
 
+from .. import __version__
 from ..model import DataSource, ProviderSnapshot, QuotaWindow, SnapshotStatus, utc_now
 from ..security import absolute_environment_path
 
@@ -119,7 +120,7 @@ def _request_current_period_usage(
                 "Authorization": f"Bearer {token}",
                 "Connect-Protocol-Version": "1",
                 "Content-Type": "application/proto",
-                "User-Agent": "ai-usage-tracker/0.1.0",
+                "User-Agent": f"ai-usage-tracker/{__version__}",
             },
         )
         response = connection.getresponse()

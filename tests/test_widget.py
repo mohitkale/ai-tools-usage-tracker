@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
 import time
+import tomllib
 import unittest
 from unittest.mock import patch
 
 from ai_usage_tracker.model import DataSource, ProviderSnapshot, QuotaWindow, SnapshotStatus
+from ai_usage_tracker import __version__
 from ai_usage_tracker.providers.github_copilot import GitHubCopilotProbeError
 from ai_usage_tracker.widget_settings import WidgetSettings
 from ai_usage_tracker.widget import (
@@ -25,6 +28,15 @@ from ai_usage_tracker.widget import (
 
 
 class WidgetFormattingTests(unittest.TestCase):
+    def test_package_and_project_versions_match(self) -> None:
+        project = tomllib.loads(
+            (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(__version__, "0.2.0")
+        self.assertEqual(project["project"]["version"], __version__)
+
     def test_header_title_is_consistent_across_display_modes(self) -> None:
         self.assertEqual(UsageWidget.HEADER_TITLE, "AI Usage")
 
@@ -43,6 +55,26 @@ class WidgetFormattingTests(unittest.TestCase):
         )
 
         self.assertEqual(UsageWidget._compact_summary(display), "24% left")
+
+    def test_reset_information_is_summarized_for_the_heading(self) -> None:
+        windows = (
+            WindowDisplay("5 hour", 20, "20% used", "Resets Aug 6, 2:00 AM"),
+            WindowDisplay("7 day", 40, "40% used", "Resets Aug 8, 6:06 PM"),
+        )
+
+        self.assertEqual(
+            UsageWidget._reset_heading_text(windows),
+            "Resets Aug 6, 2:00 AM · +1",
+        )
+        self.assertEqual(
+            UsageWidget._reset_heading_text((windows[0],)),
+            "Resets Aug 6, 2:00 AM",
+        )
+        self.assertIsNone(
+            UsageWidget._reset_heading_text(
+                (WindowDisplay("Daily", 10, "10% used", None),)
+            )
+        )
 
     def test_compact_window_is_materially_narrower(self) -> None:
         widget = UsageWidget.__new__(UsageWidget)
