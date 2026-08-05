@@ -58,7 +58,7 @@ always-on-top view without sending your activity to another analytics service.
 - One dashboard for multiple AI coding tools.
 - Usage, remaining allowance, and reset times where the provider exposes them.
 - Clear Live, Local, Cached, and Unavailable states.
-- A 320-pixel two-column compact mode for an unobtrusive at-a-glance view.
+- A single-row compact mode sized to the enabled providers.
 - Explicit permission controls for each provider.
 - Local normalized snapshots only—never raw provider responses.
 - No telemetry, analytics, remote configuration, or automatic updates.
@@ -207,9 +207,10 @@ files, processes, or network access requested before a provider is enabled.
 
 ## Detailed and compact modes
 
-Use the minus button to switch to a 320-pixel-wide, two-provider-per-row
-summary; use plus to restore the detailed view. The main widget uses the same
-frameless, draggable header on macOS, Windows, and Linux.
+Use the minus button to switch to a draggable single-row provider strip; use
+plus to restore the detailed view. Compact mode keeps only provider balances,
+expand, and close controls visible. Its width adapts to the enabled providers.
+The main widget uses the same frameless behavior on macOS, Windows, and Linux.
 
 <p align="center">
   <img

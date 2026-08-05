@@ -410,9 +410,11 @@ class UsageWidget:
     RED = "#F17B82"
     TRACK = "#293344"
     DETAIL_WINDOW_WIDTH = 472
-    COMPACT_WINDOW_WIDTH = 320
+    COMPACT_MIN_WINDOW_WIDTH = 220
+    COMPACT_PROVIDER_CELL_WIDTH = 140
+    COMPACT_CHROME_WIDTH = 68
     DETAIL_MIN_WINDOW_HEIGHT = 170
-    COMPACT_MIN_WINDOW_HEIGHT = 72
+    COMPACT_MIN_WINDOW_HEIGHT = 44
     SCREEN_MARGIN = 80
     WINDOW_STATE_SETTLE_MS = 80
     MANUAL_REFRESH_COOLDOWN_SECONDS = 15.0
@@ -526,11 +528,34 @@ class UsageWidget:
         return (self.font_family, size, weight)
 
     def _current_window_width(self) -> int:
-        return (
-            self.COMPACT_WINDOW_WIDTH
-            if self.compact_mode
-            else self.DETAIL_WINDOW_WIDTH
+        if not self.compact_mode:
+            return self.DETAIL_WINDOW_WIDTH
+        provider_count = len(
+            self._visible_provider_ids(self.settings.enabled_providers)
         )
+        return self._compact_width_for_provider_count(
+            provider_count,
+            self.root.winfo_screenwidth(),
+        )
+
+    @classmethod
+    def _compact_width_for_provider_count(
+        cls,
+        provider_count: int,
+        screen_width: int,
+    ) -> int:
+        if provider_count < 0:
+            raise ValueError("compact provider count cannot be negative")
+        desired = max(
+            cls.COMPACT_MIN_WINDOW_WIDTH,
+            provider_count * cls.COMPACT_PROVIDER_CELL_WIDTH
+            + cls.COMPACT_CHROME_WIDTH,
+        )
+        available = max(
+            cls.COMPACT_MIN_WINDOW_WIDTH,
+            int(screen_width) - cls.SCREEN_MARGIN,
+        )
+        return min(desired, available)
 
     def _current_min_window_height(self) -> int:
         return (
@@ -647,34 +672,8 @@ class UsageWidget:
             font=self._font(7),
         ).pack(side="right")
 
-        self.compact_footer_divider = self.tk.Frame(
-            self.root,
-            height=1,
-            bg=self.CARD_BORDER,
-        )
         self.compact_footer = self.tk.Frame(self.root, bg=self.BG)
-        compact_title_group = self.tk.Frame(self.compact_footer, bg=self.BG)
-        compact_title_group.pack(side="left")
-        compact_title = self.tk.Label(
-            compact_title_group,
-            text=self.HEADER_TITLE,
-            bg=self.BG,
-            fg=self.TEXT,
-            font=self._font(8, "bold"),
-        )
-        compact_title.pack(side="left")
-        compact_version = self.tk.Label(
-            compact_title_group,
-            text=f"v{__version__}",
-            bg=self.BG,
-            fg=self.FAINT,
-            font=self._font(5, "bold"),
-        )
-        compact_version.pack(side="left", padx=(5, 0), pady=(2, 0))
         self._bind_window_drag(self.compact_footer)
-        self._bind_window_drag(compact_title_group)
-        self._bind_window_drag(compact_title)
-        self._bind_window_drag(compact_version)
 
         compact_controls = self.tk.Frame(self.compact_footer, bg=self.BG)
         compact_controls.pack(side="right")
@@ -687,22 +686,6 @@ class UsageWidget:
             danger=True,
             miniature=True,
         ).pack(side="right")
-        self._button(
-            compact_controls,
-            "↻",
-            self.refresh_all,
-            compact=True,
-            icon=True,
-            miniature=True,
-        ).pack(side="right", padx=(0, 4))
-        self._button(
-            compact_controls,
-            "⚙",
-            self.open_settings,
-            compact=True,
-            icon=True,
-            miniature=True,
-        ).pack(side="right", padx=(0, 4))
         self.compact_footer_button = self._button(
             compact_controls,
             "+",
@@ -948,8 +931,14 @@ class UsageWidget:
         if not visible_providers:
             self._render_empty_state()
         elif self.compact_mode:
-            self.cards.grid_columnconfigure(0, weight=1, uniform="compact-card")
-            self.cards.grid_columnconfigure(1, weight=1, uniform="compact-card")
+            for column in range(len(PROVIDER_ORDER)):
+                self.cards.grid_columnconfigure(column, weight=0)
+            for column in range(len(visible_providers)):
+                self.cards.grid_columnconfigure(
+                    column,
+                    weight=1,
+                    uniform="compact-card",
+                )
             for index, provider_id in enumerate(visible_providers):
                 row, column = self._compact_grid_position(index)
                 self._render_compact_card(
@@ -977,7 +966,7 @@ class UsageWidget:
     def _compact_grid_position(index: int) -> tuple[int, int]:
         if index < 0:
             raise ValueError("compact provider index cannot be negative")
-        return divmod(index, 2)
+        return 0, index
 
     def _render_empty_state(self) -> None:
         empty = self.tk.Frame(
@@ -1045,28 +1034,32 @@ class UsageWidget:
         )
         self.root.minsize(width, minimum_height)
         self.root.maxsize(width, available_height)
+        self.header.pack_forget()
+        self.header_divider.pack_forget()
+        self.cards.pack_forget()
+        self.footer.pack_forget()
+        self.compact_footer.pack_forget()
         if self.compact_mode:
-            self.header.pack_forget()
-            self.header_divider.pack_forget()
-            self.footer.pack_forget()
-            self.cards.pack_configure(padx=8, pady=(5, 0))
-            self.compact_footer_divider.pack(fill="x")
-            self.compact_footer.pack(
+            self.cards.pack(
+                side="left",
                 fill="x",
-                padx=10,
-                pady=(4, 5),
+                expand=True,
+                padx=(6, 2),
+                pady=4,
+            )
+            self.compact_footer.pack(
+                side="right",
+                padx=(2, 6),
+                pady=4,
             )
         else:
-            self.compact_footer.pack_forget()
-            self.compact_footer_divider.pack_forget()
             self.header.pack(
                 fill="x",
                 padx=16,
                 pady=(13, 10),
-                before=self.cards,
             )
-            self.header_divider.pack(fill="x", before=self.cards)
-            self.cards.pack_configure(padx=12, pady=(7, 0))
+            self.header_divider.pack(fill="x")
+            self.cards.pack(fill="x", padx=12, pady=(7, 0))
             self.footer.pack(fill="x", padx=16, pady=(6, 8))
             self.title_label.configure(
                 text=self.HEADER_TITLE,
@@ -1190,13 +1183,14 @@ class UsageWidget:
             padx=(0, 2) if column == 0 else (2, 0),
             pady=2,
         )
-        self.tk.Label(
+        summary_label = self.tk.Label(
             card,
             text=self._compact_summary(display),
             bg=self.CARD,
             fg=self.GREEN if display.windows else self.MUTED,
             font=self._font(7, "bold"),
-        ).pack(side="right", padx=(3, 8))
+        )
+        summary_label.pack(side="right", padx=(3, 8))
         dot = self.tk.Canvas(
             card,
             width=8,
@@ -1214,13 +1208,16 @@ class UsageWidget:
             fill=PROVIDER_COLORS[display.provider_id],
             outline="",
         )
-        self.tk.Label(
+        name_label = self.tk.Label(
             card,
             text=COMPACT_PROVIDER_NAMES[display.provider_id],
             bg=self.CARD,
             fg=self.TEXT,
             font=self._font(7, "bold"),
-        ).pack(side="left")
+        )
+        name_label.pack(side="left")
+        for draggable in (card, summary_label, dot, name_label):
+            self._bind_window_drag(draggable)
 
     def _render_card(self, display: ProviderDisplay) -> None:
         card = self.tk.Frame(

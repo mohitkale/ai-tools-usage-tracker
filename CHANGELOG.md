@@ -17,6 +17,8 @@ published.
   space-constrained last-updated text from the header.
 - Move the title and smaller controls into a slim compact-mode footer so the
   minimized view is focused almost entirely on the provider grid.
+- Collapse compact mode into one draggable provider row with adaptive width,
+  retaining only expand and close controls.
 
 ## [0.1.0] - 2026-07-24
 

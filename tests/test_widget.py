@@ -47,6 +47,10 @@ class WidgetFormattingTests(unittest.TestCase):
     def test_compact_window_is_materially_narrower(self) -> None:
         widget = UsageWidget.__new__(UsageWidget)
         widget.compact_mode = False
+        widget.settings = SimpleNamespace(
+            enabled_providers=frozenset({"cursor", "codex"})
+        )
+        widget.root = SimpleNamespace(winfo_screenwidth=lambda: 1440)
         self.assertEqual(
             widget._current_window_width(),
             UsageWidget.DETAIL_WINDOW_WIDTH,
@@ -55,10 +59,10 @@ class WidgetFormattingTests(unittest.TestCase):
         widget.compact_mode = True
         self.assertEqual(
             widget._current_window_width(),
-            UsageWidget.COMPACT_WINDOW_WIDTH,
+            348,
         )
         self.assertLess(
-            UsageWidget.COMPACT_WINDOW_WIDTH,
+            widget._current_window_width(),
             UsageWidget.DETAIL_WINDOW_WIDTH - 100,
         )
         self.assertEqual(
@@ -67,11 +71,23 @@ class WidgetFormattingTests(unittest.TestCase):
         )
         self.assertLess(UsageWidget.COMPACT_MIN_WINDOW_HEIGHT, 100)
 
-    def test_compact_cards_use_two_columns(self) -> None:
+    def test_compact_width_adapts_and_stays_on_screen(self) -> None:
+        self.assertEqual(
+            UsageWidget._compact_width_for_provider_count(1, 1440),
+            UsageWidget.COMPACT_MIN_WINDOW_WIDTH,
+        )
+        self.assertEqual(
+            UsageWidget._compact_width_for_provider_count(6, 640),
+            560,
+        )
+        with self.assertRaises(ValueError):
+            UsageWidget._compact_width_for_provider_count(-1, 1440)
+
+    def test_compact_cards_stay_in_one_row(self) -> None:
         self.assertEqual(UsageWidget._compact_grid_position(0), (0, 0))
         self.assertEqual(UsageWidget._compact_grid_position(1), (0, 1))
-        self.assertEqual(UsageWidget._compact_grid_position(2), (1, 0))
-        self.assertEqual(UsageWidget._compact_grid_position(5), (2, 1))
+        self.assertEqual(UsageWidget._compact_grid_position(2), (0, 2))
+        self.assertEqual(UsageWidget._compact_grid_position(5), (0, 5))
         with self.assertRaises(ValueError):
             UsageWidget._compact_grid_position(-1)
 
