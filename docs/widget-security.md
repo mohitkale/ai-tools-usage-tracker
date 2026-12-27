@@ -23,7 +23,7 @@ tokens, cookies, account details, usage responses, paths, or provider payloads.
 
 Enabled collectors run on background daemon threads. UI updates pass only the
 normalized `ProviderSnapshot` fields through an in-memory queue. Refreshes do
-not persist Cursor, Codex, GitHub, Devin, or Antigravity responses. Claude uses
+not persist Grok Build, Codex, GitHub, Devin, or Antigravity responses. Claude uses
 the already-normalized local snapshot produced by its explicit status-line
 capture hook.
 
@@ -46,7 +46,8 @@ raw exception messages are never passed through to the interface.
   its chats, cookies, credentials, or other local state.
 - **Codex:** starts the reviewed official local app-server with analytics
   disabled. Codex retains control of its own authentication.
-- **Cursor:** reads only `cursorAuth/accessToken` from Cursor's SQLite state in
+- **Grok Build (formerly Cursor):** reads only `cursorAuth/accessToken` from the
+  app's SQLite state in
   read-only/query-only mode and sends an empty usage request only to the pinned
   `api2.cursor.sh` endpoint.
 - **GitHub Copilot:** opens only `~/.copilot/session-store.db` in SQLite

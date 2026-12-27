@@ -90,16 +90,16 @@ def _parser() -> argparse.ArgumentParser:
     )
     cursor_live = subparsers.add_parser(
         "cursor-live",
-        help="read individual usage through Cursor's private read-only interface",
+        help="read Grok Build (formerly Cursor) usage through its private interface",
     )
     cursor_live.add_argument(
         "--allow-private-cursor-session",
         action="store_true",
-        help="allow one exact Cursor access-token read and one request to api2.cursor.sh",
+        help="allow one exact access-token read and one request to api2.cursor.sh",
     )
     cursor_live.add_argument(
         "--database",
-        help="override the Cursor state database path",
+        help="override the Grok Build state database path",
     )
     subparsers.add_parser(
         "permissions",

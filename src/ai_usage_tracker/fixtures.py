@@ -79,7 +79,7 @@ def cursor_snapshot(
     reset = datetime(2026, 8, 1, 0, 0, tzinfo=UTC)
     return ProviderSnapshot(
         provider_id="cursor",
-        display_name="Cursor",
+        display_name="Grok Build",
         status=SnapshotStatus.AVAILABLE,
         source=DataSource.FIXTURE,
         collected_at=collected_at,
@@ -96,14 +96,14 @@ def cursor_snapshot(
             ),
             QuotaWindow(
                 id="auto_usage",
-                label="Auto usage",
+                label="First-party",
                 unit="percent",
                 used_percent=31,
                 resets_at=reset,
             ),
             QuotaWindow(
                 id="api_usage",
-                label="API usage",
+                label="Other models",
                 unit="percent",
                 used_percent=76,
                 resets_at=reset,

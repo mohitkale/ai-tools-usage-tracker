@@ -17,6 +17,8 @@ from ..model import DataSource, ProviderSnapshot, QuotaWindow, SnapshotStatus, u
 from ..security import absolute_environment_path
 
 
+# Cursor became Grok Build on 30 November 2026. The data folder, session key,
+# and host kept their old names, and so does this adapter's provider id.
 CURSOR_HOST = "api2.cursor.sh"
 CURSOR_USAGE_PATH = "/aiserver.v1.DashboardService/GetCurrentPeriodUsage"
 CURSOR_TOKEN_KEY = "cursorAuth/accessToken"
@@ -52,15 +54,15 @@ def default_cursor_database() -> Path:
 
 def _read_cursor_access_token(database: Path) -> str:
     if database.is_symlink():
-        raise CursorProbeError("Cursor's local state database is a symlink")
+        raise CursorProbeError("Grok Build's local state database is a symlink")
     try:
         resolved = database.expanduser().resolve(strict=True)
     except OSError as exc:
         raise CursorProbeError(
-            "Cursor's local state database was not found"
+            "Grok Build's local state database was not found"
         ) from exc
     if not resolved.is_file():
-        raise CursorProbeError("Cursor's local state database was not found")
+        raise CursorProbeError("Grok Build's local state database was not found")
     database_uri = f"file:{quote(str(resolved), safe='/:')}?mode=ro"
     try:
         connection = sqlite3.connect(
@@ -78,22 +80,22 @@ def _read_cursor_access_token(database: Path) -> str:
         finally:
             connection.close()
     except sqlite3.Error as exc:
-        raise CursorProbeError("Cursor's local state could not be read safely") from exc
+        raise CursorProbeError("Grok Build's local state could not be read safely") from exc
     if row is None or not isinstance(row[0], str):
-        raise CursorProbeError("Cursor is not signed in or its session is unavailable")
+        raise CursorProbeError("Grok Build is not signed in or its session is unavailable")
     token = row[0]
     if token.startswith('"'):
         try:
             decoded = json.loads(token)
         except json.JSONDecodeError as exc:
-            raise CursorProbeError("Cursor's session has an unsupported format") from exc
+            raise CursorProbeError("Grok Build's session has an unsupported format") from exc
         if not isinstance(decoded, str):
-            raise CursorProbeError("Cursor's session has an unsupported format")
+            raise CursorProbeError("Grok Build's session has an unsupported format")
         token = decoded
     if not token or len(token) > MAX_TOKEN_CHARACTERS:
-        raise CursorProbeError("Cursor's session has an unsupported format")
+        raise CursorProbeError("Grok Build's session has an unsupported format")
     if any(character in token for character in "\r\n\0"):
-        raise CursorProbeError("Cursor's session has an unsupported format")
+        raise CursorProbeError("Grok Build's session has an unsupported format")
     return token
 
 
@@ -103,7 +105,7 @@ def _request_current_period_usage(
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
 ) -> bytes:
     if timeout_seconds <= 0 or timeout_seconds > 60:
-        raise ValueError("Cursor timeout must be between 0 and 60 seconds")
+        raise ValueError("Grok Build timeout must be between 0 and 60 seconds")
     connection = http.client.HTTPSConnection(
         CURSOR_HOST,
         port=443,
@@ -126,23 +128,23 @@ def _request_current_period_usage(
         response = connection.getresponse()
         if response.status != 200:
             raise CursorProbeError(
-                "Cursor rejected its usage request; the local session may be expired"
+                "Grok Build rejected its usage request; the local session may be expired"
             )
         content_type = response.getheader("Content-Type", "").split(";", 1)[0].lower()
         if content_type not in {"application/proto", "application/connect+proto"}:
-            raise CursorProbeError("Cursor returned an unsupported usage response")
+            raise CursorProbeError("Grok Build returned an unsupported usage response")
         if response.getheader("Content-Encoding", "identity").lower() not in {
             "",
             "identity",
         }:
-            raise CursorProbeError("Cursor returned an unsupported encoded response")
+            raise CursorProbeError("Grok Build returned an unsupported encoded response")
         payload = response.read(MAX_RESPONSE_BYTES + 1)
     except (OSError, http.client.HTTPException) as exc:
-        raise CursorProbeError("Cursor's usage endpoint could not be reached") from exc
+        raise CursorProbeError("Grok Build's usage endpoint could not be reached") from exc
     finally:
         connection.close()
     if len(payload) > MAX_RESPONSE_BYTES:
-        raise CursorProbeError("Cursor's usage response exceeded the size limit")
+        raise CursorProbeError("Grok Build's usage response exceeded the size limit")
     return payload
 
 
@@ -247,7 +249,7 @@ def _parse_spend_limit_usage(payload: bytes) -> dict[str, int]:
 def parse_current_period_usage(payload: bytes) -> dict[str, Any]:
     """Decode only non-sensitive quota fields from Cursor's protobuf response."""
     if not isinstance(payload, bytes):
-        raise ValueError("Cursor usage payload must be bytes")
+        raise ValueError("Grok Build usage payload must be bytes")
     document: dict[str, Any] = {}
     for number, wire_type, value in _protobuf_fields(payload):
         if number == 1 and wire_type == 0 and isinstance(value, int):
@@ -308,16 +310,16 @@ def parse_usage_summary(
     collected_at: datetime | None = None,
 ) -> ProviderSnapshot:
     if not isinstance(document, dict):
-        raise ValueError("Cursor usage response must be an object")
+        raise ValueError("Grok Build usage response must be an object")
     now = collected_at or utc_now()
     if document.get("enabled") is False:
         return ProviderSnapshot(
             provider_id="cursor",
-            display_name="Cursor",
+            display_name="Grok Build",
             status=SnapshotStatus.NO_DATA,
             source=DataSource.PRIVATE_PROVIDER_API,
             collected_at=now,
-            message="Cursor's usage display is disabled for this account.",
+            message="Grok Build's usage display is disabled for this account.",
         )
 
     starts_at = _epoch_timestamp(document.get("billing_cycle_start"), "billing cycle start")
@@ -351,8 +353,8 @@ def parse_usage_summary(
             )
 
         for window_id, label, field in (
-            ("auto_models", "Auto models", "auto_percent_used"),
-            ("api_models", "API models", "api_percent_used"),
+            ("auto_models", "First-party", "auto_percent_used"),
+            ("api_models", "Other models", "api_percent_used"),
         ):
             category_percent = _percentage(None, None, plan.get(field))
             if category_percent is not None:
@@ -393,15 +395,15 @@ def parse_usage_summary(
     if not windows:
         return ProviderSnapshot(
             provider_id="cursor",
-            display_name="Cursor",
+            display_name="Grok Build",
             status=SnapshotStatus.NO_DATA,
             source=DataSource.PRIVATE_PROVIDER_API,
             collected_at=now,
-            message="Cursor returned no supported usage measurements.",
+            message="Grok Build returned no supported usage measurements.",
         )
     return ProviderSnapshot(
         provider_id="cursor",
-        display_name="Cursor",
+        display_name="Grok Build",
         status=SnapshotStatus.AVAILABLE,
         source=DataSource.PRIVATE_PROVIDER_API,
         collected_at=now,
@@ -420,5 +422,5 @@ def read_cursor_usage(database: Path | None = None) -> ProviderSnapshot:
     try:
         document = parse_current_period_usage(payload)
     except ValueError as exc:
-        raise CursorProbeError("Cursor returned an invalid usage response") from exc
+        raise CursorProbeError("Grok Build returned an invalid usage response") from exc
     return parse_usage_summary(document)
