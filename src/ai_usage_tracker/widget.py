@@ -403,8 +403,11 @@ class UsageWidget:
     CARD_BORDER = "#273140"
     TEXT = "#F2F5F8"
     MUTED = "#98A4B3"
-    FAINT = "#667282"
+    FAINT = "#8592A3"
     ACCENT = "#7D86F7"
+    ACCENT_BUTTON = "#5B63D6"
+    ACCENT_BUTTON_HOVER = "#4B53C2"
+    FOCUS = "#FFFFFF"
     GREEN = "#54D6A0"
     AMBER = "#F3BC5B"
     RED = "#F17B82"
@@ -419,6 +422,7 @@ class UsageWidget:
     WINDOW_STATE_SETTLE_MS = 80
     MANUAL_REFRESH_COOLDOWN_SECONDS = 15.0
     RETRY_FEEDBACK_DELAY_MS = 250
+    KEYBOARD_MOVE_STEP = 24
 
     def __init__(
         self,
@@ -457,6 +461,7 @@ class UsageWidget:
         self.last_refresh_started = 0.0
         self.compact_mode = False
         self._drag_offset: tuple[int, int] | None = None
+        self._card_buttons: dict[tuple[str, str], Any] = {}
         self.displays = {
             provider_id: (
                 disabled_display(provider_id)
@@ -465,11 +470,18 @@ class UsageWidget:
             )
             for provider_id in PROVIDER_ORDER
         }
+        self.footer_message = (
+            "Synthetic demo · no provider access"
+            if demo_mode
+            else "Local only · no telemetry"
+        )
+        self.footer_text = tk.StringVar(value=self.footer_message)
         self.updated_text = tk.StringVar(value="Not updated")
         self.provider_count_text = tk.StringVar(value="0 providers")
 
         self._configure_window()
         self._build_layout()
+        self._bind_shortcuts()
         self._render_cards()
         self.root.protocol("WM_DELETE_WINDOW", self.close)
         self.root.bind("<Map>", self._handle_window_map, add="+")
@@ -569,6 +581,57 @@ class UsageWidget:
         local = datetime.now().astimezone()
         return f"Updated {local.strftime('%I:%M %p').lstrip('0')}"
 
+    def _bind_shortcuts(self) -> None:
+        modifier = self._shortcut_modifier()
+        for sequence, command in (
+            (f"<{modifier}-r>", self.refresh_all),
+            ("<F5>", self.refresh_all),
+            (f"<{modifier}-comma>", self.open_settings),
+            (f"<{modifier}-d>", self.toggle_compact_mode),
+            (f"<{modifier}-q>", self.close),
+            (f"<{modifier}-w>", self.close),
+            (f"<{modifier}-Left>", lambda: self._move_window(-1, 0)),
+            (f"<{modifier}-Right>", lambda: self._move_window(1, 0)),
+            (f"<{modifier}-Up>", lambda: self._move_window(0, -1)),
+            (f"<{modifier}-Down>", lambda: self._move_window(0, 1)),
+        ):
+            self.root.bind(sequence, self._shortcut_handler(command))
+        # Window managers do not give a frameless window the keyboard on click.
+        self.root.bind("<Button-1>", self._take_keyboard_focus, add="+")
+
+    @staticmethod
+    def _shortcut_modifier() -> str:
+        return "Command" if sys.platform == "darwin" else "Control"
+
+    @staticmethod
+    def _shortcut_handler(command: Any) -> Any:
+        def handle(_event: Any) -> str:
+            command()
+            return "break"
+
+        return handle
+
+    def _shortcut_hint(self, key: str) -> str:
+        return f"Cmd+{key}" if sys.platform == "darwin" else f"Ctrl+{key}"
+
+    def _take_keyboard_focus(self, _event: Any) -> None:
+        if not self.closed and self.root.focus_get() is None:
+            self.root.focus_force()
+
+    def _move_window(self, horizontal: int, vertical: int) -> None:
+        x = self.root.winfo_x() + horizontal * self.KEYBOARD_MOVE_STEP
+        y = self.root.winfo_y() + vertical * self.KEYBOARD_MOVE_STEP
+        # Only stop at an edge the window is moving toward, so a window on a
+        # second screen can still be moved.
+        if horizontal > 0 and self.root.winfo_x() >= 0:
+            x = min(x, max(self.root.winfo_screenwidth() - self.root.winfo_width(), 0))
+        if vertical > 0 and self.root.winfo_y() >= 0:
+            y = min(y, max(self.root.winfo_screenheight() - self.root.winfo_height(), 0))
+        self.root.geometry(f"+{x}+{y}")
+
+    def _show_hint(self, hint: str) -> None:
+        self.footer_text.set(hint or self.footer_message)
+
     def _build_layout(self) -> None:
         self.header = self.tk.Frame(self.root, bg=self.BG)
         self.header.pack(fill="x", padx=16, pady=(13, 10))
@@ -590,7 +653,7 @@ class UsageWidget:
             text=f"v{__version__}",
             bg=self.BG,
             fg=self.FAINT,
-            font=self._font(6, "bold"),
+            font=self._font(9, "bold"),
         )
         self.version_label.pack(side="left", padx=(6, 0), pady=(3, 0))
         self._bind_window_drag(self.header)
@@ -607,30 +670,44 @@ class UsageWidget:
             compact=True,
             icon=True,
             danger=True,
+            hint=f"Close · {self._shortcut_hint('Q')}",
         )
         self.close_button.pack(side="right")
-        self._button(
+        self.refresh_button = self._button(
             self.header_controls,
             "↻",
             self.refresh_all,
             compact=True,
             icon=True,
-        ).pack(side="right", padx=(0, 5))
-        self._button(
+            hint=f"Refresh · {self._shortcut_hint('R')}",
+        )
+        self.refresh_button.pack(side="right", padx=(0, 5))
+        self.settings_button = self._button(
             self.header_controls,
             "⚙",
             self.open_settings,
             compact=True,
             icon=True,
-        ).pack(side="right", padx=(0, 5))
+            hint=f"Settings · {self._shortcut_hint(',')}",
+        )
+        self.settings_button.pack(side="right", padx=(0, 5))
         self.compact_button = self._button(
             self.header_controls,
             "−",
             self.toggle_compact_mode,
             compact=True,
             icon=True,
+            hint=f"Compact view · {self._shortcut_hint('D')}",
         )
         self.compact_button.pack(side="right", padx=(0, 5))
+        # Tab follows stacking order, so put it in the same order as the eye.
+        for button in (
+            self.compact_button,
+            self.settings_button,
+            self.refresh_button,
+            self.close_button,
+        ):
+            button.tk.call("raise", button)
 
         self.header_divider = self.tk.Frame(
             self.root,
@@ -655,21 +732,17 @@ class UsageWidget:
         privacy_dot.create_oval(1, 1, 7, 7, fill=self.GREEN, outline="")
         self.tk.Label(
             self.footer,
-            text=(
-                "Synthetic demo · no provider access"
-                if self.demo_mode
-                else "Local only · no telemetry"
-            ),
+            textvariable=self.footer_text,
             bg=self.BG,
             fg=self.FAINT,
-            font=self._font(7),
+            font=self._font(9),
         ).pack(side="left", padx=(5, 0))
         self.tk.Label(
             self.footer,
             textvariable=self.provider_count_text,
             bg=self.BG,
             fg=self.FAINT,
-            font=self._font(7),
+            font=self._font(9),
         ).pack(side="right")
 
         self.compact_footer = self.tk.Frame(self.root, bg=self.BG)
@@ -677,7 +750,7 @@ class UsageWidget:
 
         compact_controls = self.tk.Frame(self.compact_footer, bg=self.BG)
         compact_controls.pack(side="right")
-        self._button(
+        compact_close_button = self._button(
             compact_controls,
             "×",
             self.close,
@@ -685,7 +758,8 @@ class UsageWidget:
             icon=True,
             danger=True,
             miniature=True,
-        ).pack(side="right")
+        )
+        compact_close_button.pack(side="right")
         self.compact_footer_button = self._button(
             compact_controls,
             "+",
@@ -695,6 +769,7 @@ class UsageWidget:
             miniature=True,
         )
         self.compact_footer_button.pack(side="right", padx=(0, 4))
+        compact_close_button.tk.call("raise", compact_close_button)
 
     def _bind_window_drag(self, widget: Any) -> None:
         widget.bind("<ButtonPress-1>", self._start_window_drag)
@@ -775,6 +850,7 @@ class UsageWidget:
         border: str,
         *,
         tag: str,
+        border_width: int = 1,
     ) -> None:
         canvas.delete(tag)
         self._rounded_shape(
@@ -782,11 +858,11 @@ class UsageWidget:
         )
         self._rounded_shape(
             canvas,
-            1,
-            1,
-            width - 1,
-            height - 1,
-            max(radius - 1, 1),
+            border_width,
+            border_width,
+            width - border_width,
+            height - border_width,
+            max(radius - border_width, 1),
             fill,
             tag=tag,
         )
@@ -836,10 +912,11 @@ class UsageWidget:
         icon: bool = False,
         danger: bool = False,
         miniature: bool = False,
+        hint: str = "",
     ) -> Any:
-        background = self.ACCENT if accent else self.SURFACE
+        background = self.ACCENT_BUTTON if accent else self.SURFACE
         foreground = "#FFFFFF" if accent else self.RED if danger else self.TEXT
-        icon_size = 22 if miniature else 26
+        icon_size = 24 if miniature else 26
         height = icon_size if icon else 30 if compact else 32
         width = (
             icon_size
@@ -864,61 +941,75 @@ class UsageWidget:
         border = (
             self.RED
             if danger
-            else self.ACCENT
+            else self.ACCENT_BUTTON
             if accent
             else self.CARD_BORDER
         )
-        self._rounded_surface(
-            button, width, height, radius, background, border, tag="button-bg"
+        hover = (
+            "#3B2328"
+            if danger
+            else self.CARD_HOVER
+            if not accent
+            else self.ACCENT_BUTTON_HOVER
         )
+        state = {"hover": False, "focus": False}
+
+        def draw() -> None:
+            self._rounded_surface(
+                button,
+                width,
+                height,
+                radius,
+                hover if state["hover"] else background,
+                self.FOCUS if state["focus"] else border,
+                tag="button-bg",
+                border_width=2 if state["focus"] else 1,
+            )
+
+        def change(name: str, active: bool) -> None:
+            state[name] = active
+            draw()
+            if hint:
+                self._show_hint(hint if any(state.values()) else "")
+
+        draw()
         button.create_text(
             width / 2,
             height / 2,
             text=text,
             fill=foreground,
             font=self._font(
-                8 if miniature else 10 if icon else 8 if compact else 9,
+                10 if miniature else 12 if icon else 9,
                 "bold",
             ),
             tags="button-text",
         )
-        button.bind("<Button-1>", lambda _event: command())
-        button.bind("<Return>", lambda _event: command())
-        button.bind("<space>", lambda _event: command())
-        hover = (
-            "#3B2328"
-            if danger
-            else self.CARD_HOVER
-            if not accent
-            else "#6979EE"
-        )
-        button.bind(
-            "<Enter>",
-            lambda _event: self._rounded_surface(
-                button,
-                width,
-                height,
-                radius,
-                hover,
-                border,
-                tag="button-bg",
-            ),
-        )
-        button.bind(
-            "<Leave>",
-            lambda _event: self._rounded_surface(
-                button,
-                width,
-                height,
-                radius,
-                background,
-                border,
-                tag="button-bg",
-            ),
-        )
+        def activate(_event: Any) -> str:
+            command()
+            return "break"
+
+        button.bind("<Button-1>", activate)
+        button.bind("<Return>", activate)
+        button.bind("<KP_Enter>", activate)
+        button.bind("<space>", activate)
+        button.bind("<Enter>", lambda _event: change("hover", True))
+        button.bind("<Leave>", lambda _event: change("hover", False))
+        button.bind("<FocusIn>", lambda _event: change("focus", True))
+        button.bind("<FocusOut>", lambda _event: change("focus", False))
         return button
 
+    def _focused_card_button(self) -> tuple[str, str] | None:
+        # Refreshes rebuild the cards, also while another app is in front, so
+        # ask for the last focused widget instead of the current one.
+        focused = self.root.focus_lastfor()
+        for key, button in self._card_buttons.items():
+            if button is focused:
+                return key
+        return None
+
     def _render_cards(self) -> None:
+        focused_key = self._focused_card_button()
+        self._card_buttons = {}
         for child in self.cards.winfo_children():
             child.destroy()
         visible_providers = self._visible_provider_ids(
@@ -950,6 +1041,15 @@ class UsageWidget:
             for provider_id in visible_providers:
                 display = self.displays[provider_id]
                 self._render_card(display)
+        if focused_key is not None:
+            replacement = self._card_buttons.get(focused_key)
+            if replacement is None:
+                replacement = (
+                    self.compact_footer_button
+                    if self.compact_mode
+                    else self.refresh_button
+                )
+            replacement.focus_set()
         self.root.after_idle(self._fit_window_to_content)
 
     @staticmethod
@@ -988,7 +1088,7 @@ class UsageWidget:
             text="Open Settings to choose which providers appear here.",
             bg=self.CARD,
             fg=self.MUTED,
-            font=self._font(8),
+            font=self._font(9),
         ).pack(anchor="w", padx=14, pady=(0, 11))
 
     def _fit_window_to_content(self) -> None:
@@ -1008,6 +1108,13 @@ class UsageWidget:
             return
         height = min(requested, available)
         width = self._current_window_width()
+        if self.compact_mode:
+            # Larger text can need more than the usual width per provider.
+            width = min(
+                max(width, self.root.winfo_reqwidth()),
+                max(self.root.winfo_screenwidth() - self.SCREEN_MARGIN, width),
+            )
+            self.root.maxsize(width, available)
         if (
             self.root.winfo_width() != width
             or self.root.winfo_height() != height
@@ -1017,6 +1124,15 @@ class UsageWidget:
     def toggle_compact_mode(self) -> None:
         self.compact_mode = not self.compact_mode
         self._apply_display_mode()
+        if self.root.focus_lastfor() is not self.root:
+            # The button that had the focus is now hidden. Tk only moves the
+            # focus to a button that has been laid out.
+            self.root.update_idletasks()
+            (
+                self.compact_footer_button
+                if self.compact_mode
+                else self.compact_button
+            ).focus_set()
         self._render_cards()
 
     def _apply_display_mode(self) -> None:
@@ -1113,7 +1229,7 @@ class UsageWidget:
             height / 2,
             text=text,
             fill=foreground,
-            font=self._font(7, "bold"),
+            font=self._font(9, "bold"),
         )
         return badge
 
@@ -1161,7 +1277,9 @@ class UsageWidget:
         window = display.windows[0]
         if window.used_percent is not None:
             return f"{max(100 - window.used_percent, 0):.0f}% left"
-        return window.amount_text.replace(" remaining", " left")
+        return (
+            window.amount_text.replace(" remaining", " left").replace(" locally", "")
+        )
 
     @staticmethod
     def _reset_heading_text(windows: Sequence[WindowDisplay]) -> str | None:
@@ -1200,7 +1318,7 @@ class UsageWidget:
             text=self._compact_summary(display),
             bg=self.CARD,
             fg=self.GREEN if display.windows else self.MUTED,
-            font=self._font(7, "bold"),
+            font=self._font(9, "bold"),
         )
         summary_label.pack(side="right", padx=(3, 8))
         dot = self.tk.Canvas(
@@ -1225,7 +1343,7 @@ class UsageWidget:
             text=COMPACT_PROVIDER_NAMES[display.provider_id],
             bg=self.CARD,
             fg=self.TEXT,
-            font=self._font(7, "bold"),
+            font=self._font(9, "bold"),
         )
         name_label.pack(side="left")
         for draggable in (card, summary_label, dot, name_label):
@@ -1282,7 +1400,7 @@ class UsageWidget:
             13.5,
             text=PROVIDER_MARKS[display.provider_id],
             fill=provider_color,
-            font=self._font(7, "bold"),
+            font=self._font(9, "bold"),
         )
         body = self.tk.Frame(content, bg=self.CARD)
         body.pack(side="left", fill="x", expand=True)
@@ -1305,7 +1423,7 @@ class UsageWidget:
                 text=reset_heading,
                 bg=self.CARD,
                 fg=self.FAINT,
-                font=self._font(6),
+                font=self._font(9),
             ).pack(side="left", padx=(8, 0), pady=(2, 0))
 
         if not display.windows:
@@ -1324,13 +1442,13 @@ class UsageWidget:
                 text=self._card_detail(display),
                 bg=self.CARD,
                 fg=self.MUTED,
-                font=self._font(8),
+                font=self._font(9),
                 justify="left",
                 anchor="w",
                 wraplength=285 if has_action else 375,
             ).pack(side="left", fill="x", expand=True)
             if display.status == "ready":
-                self._button(
+                action = self._button(
                     detail_row,
                     "Enable",
                     lambda provider_id=display.provider_id: self.connect_provider(
@@ -1338,28 +1456,32 @@ class UsageWidget:
                     ),
                     accent=True,
                     compact=True,
-                ).pack(side="right", padx=(8, 0))
+                )
             elif display.status == "error":
-                self._button(
+                action = self._button(
                     detail_row,
                     "Retry",
                     lambda provider_id=display.provider_id: self.retry_provider(
                         provider_id
                     ),
                     compact=True,
-                ).pack(side="right", padx=(8, 0))
+                )
             elif (
                 display.status == "no_data"
                 and display.provider_id == "claude"
                 and display.status_text == "Code setup required"
             ):
-                self._button(
+                action = self._button(
                     detail_row,
                     "Configure",
                     self.configure_claude,
                     accent=True,
                     compact=True,
-                ).pack(side="right", padx=(8, 0))
+                )
+            else:
+                return
+            action.pack(side="right", padx=(8, 0))
+            self._card_buttons[(display.provider_id, display.status)] = action
             return
 
         for window in display.windows:
@@ -1371,9 +1493,9 @@ class UsageWidget:
                 text=window.label,
                 bg=self.CARD,
                 fg=self.MUTED,
-                font=self._font(7),
+                font=self._font(9),
                 anchor="w",
-                width=13,
+                width=13 if len(window.label) <= 16 else 0,
             ).grid(row=0, column=0, sticky="w")
             if window.used_percent is not None:
                 bar = self.tk.Canvas(
@@ -1395,7 +1517,7 @@ class UsageWidget:
                 text=window.amount_text,
                 bg=self.CARD,
                 fg=self.TEXT,
-                font=self._font(8, "bold"),
+                font=self._font(9, "bold"),
                 anchor="e",
             ).grid(row=0, column=2, sticky="e")
 
@@ -1564,7 +1686,6 @@ class UsageWidget:
         dialog.resizable(False, False)
         dialog.transient(self.root)
         dialog.grab_set()
-        dialog.geometry("472x680")
 
         self.tk.Label(
             dialog,
@@ -1578,15 +1699,26 @@ class UsageWidget:
             text="Each provider remains off until you explicitly enable it.",
             bg=self.BG,
             fg=self.MUTED,
-            font=self._font(8),
+            font=self._font(9),
         ).pack(anchor="w", padx=20, pady=(0, 13))
 
+        focus_ring = {
+            "highlightthickness": 2,
+            "highlightcolor": self.FOCUS,
+        }
+        provider_view = self.tk.Canvas(
+            dialog, bg=self.BG, highlightthickness=0, yscrollincrement=20
+        )
+        provider_view.pack(anchor="w", padx=20)
+        provider_list = self.tk.Frame(provider_view, bg=self.BG)
+        provider_view.create_window(0, 0, anchor="nw", window=provider_list)
         variables: dict[str, Any] = {}
+        first_checkbox: Any = None
         for provider_id in PROVIDER_ORDER:
             if provider_id not in SUPPORTED_PROVIDERS:
                 continue
-            block = self.tk.Frame(dialog, bg=self.CARD)
-            block.pack(fill="x", padx=20, pady=4)
+            block = self.tk.Frame(provider_list, bg=self.CARD)
+            block.pack(fill="x", pady=3)
             variable = self.tk.BooleanVar(
                 value=provider_id in self.settings.enabled_providers
             )
@@ -1602,21 +1734,29 @@ class UsageWidget:
                 selectcolor=self.CARD_BORDER,
                 font=self._font(9, "bold"),
                 anchor="w",
-                highlightthickness=0,
+                highlightbackground=self.CARD,
+                **focus_ring,
             )
-            checkbox.pack(fill="x", padx=10, pady=(7, 1))
+            checkbox.pack(fill="x", padx=8, pady=(5, 0))
+            checkbox.bind(
+                "<FocusIn>",
+                lambda _event, row=block: provider_view.yview_moveto(
+                    row.winfo_y() / max(provider_list.winfo_reqheight(), 1)
+                ),
+            )
+            first_checkbox = first_checkbox or checkbox
             self.tk.Label(
                 block,
                 text=PROVIDER_DESCRIPTIONS[provider_id],
-                wraplength=365,
+                wraplength=405,
                 justify="left",
                 bg=self.CARD,
                 fg=self.MUTED,
-                font=self._font(7),
-            ).pack(anchor="w", padx=13, pady=(0, 8))
+                font=self._font(9),
+            ).pack(anchor="w", padx=13, pady=(0, 5))
 
         preferences = self.tk.Frame(dialog, bg=self.BG)
-        preferences.pack(fill="x", padx=20, pady=(14, 0))
+        preferences.pack(fill="x", padx=20, pady=(9, 0))
         topmost = self.tk.BooleanVar(value=self.settings.always_on_top)
         self.tk.Checkbutton(
             preferences,
@@ -1627,7 +1767,8 @@ class UsageWidget:
             activebackground=self.BG,
             activeforeground=self.TEXT,
             selectcolor=self.CARD_BORDER,
-            highlightthickness=0,
+            highlightbackground=self.BG,
+            **focus_ring,
         ).pack(anchor="w")
         interval_row = self.tk.Frame(preferences, bg=self.BG)
         interval_row.pack(fill="x", pady=(7, 0))
@@ -1651,7 +1792,7 @@ class UsageWidget:
         ).pack(side="left")
 
         actions = self.tk.Frame(dialog, bg=self.BG)
-        actions.pack(fill="x", padx=20, pady=(18, 15))
+        actions.pack(fill="x", padx=20, pady=(12, 8))
         self._button(actions, "Cancel", dialog.destroy).pack(side="right")
 
         def save() -> None:
@@ -1671,6 +1812,59 @@ class UsageWidget:
 
         save_button = self._button(actions, "Save & refresh", save, accent=True)
         save_button.pack(side="right", padx=(0, 8))
+        self.tk.Label(
+            dialog,
+            text=(
+                f"Shortcuts: {self._shortcut_hint('R')} refresh, "
+                f"{self._shortcut_hint(',')} settings, "
+                f"{self._shortcut_hint('D')} compact, "
+                f"{self._shortcut_hint('Arrows')} move, "
+                f"{self._shortcut_hint('Q')} quit"
+            ),
+            bg=self.BG,
+            fg=self.FAINT,
+            font=self._font(9),
+            wraplength=432,
+            justify="left",
+        ).pack(anchor="w", padx=20, pady=(0, 14))
+
+        self._fit_provider_view(dialog, provider_view, provider_list)
+
+        def close_dialog(_event: Any) -> str:
+            dialog.destroy()
+            return "break"
+
+        def restore_focus(event: Any) -> None:
+            if event.widget is dialog and not self.closed:
+                self.root.focus_lastfor().focus_force()
+
+        dialog.bind("<Escape>", close_dialog)
+        dialog.bind("<Destroy>", restore_focus)
+        first_checkbox.focus_set()
+
+    def _fit_provider_view(self, dialog: Any, view: Any, content: Any) -> None:
+        """Scroll the provider list when the whole dialog cannot fit the screen."""
+        view.configure(height=1)
+        dialog.update_idletasks()
+        width, height = content.winfo_reqwidth(), content.winfo_reqheight()
+        available = (
+            dialog.winfo_screenheight() - self.SCREEN_MARGIN - dialog.winfo_reqheight()
+        )
+        visible = min(height, max(available, 120))
+        view.configure(
+            width=width, height=visible, scrollregion=(0, 0, width, height)
+        )
+        if visible == height:
+            return
+        scrollbar = self.tk.Scrollbar(dialog, command=view.yview, takefocus=0)
+        scrollbar.place(
+            in_=view, relx=1, x=2, rely=0, relheight=1, anchor="nw", bordermode="outside"
+        )
+        view.configure(yscrollcommand=scrollbar.set)
+        dialog.bind(
+            "<MouseWheel>",
+            lambda event: view.yview_scroll(-1 if event.delta > 0 else 1, "units"),
+        )
 
     def close(self) -> None:
         self.closed = True
