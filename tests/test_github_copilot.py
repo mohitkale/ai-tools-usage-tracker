@@ -60,6 +60,37 @@ class GitHubCopilotLocalUsageTests(unittest.TestCase):
         )
         self.assertNotIn("CANARY", json.dumps(snapshot.to_dict()))
 
+    def test_timestamps_without_an_offset_are_utc(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "session-store.db"
+            self._create_database(database)
+            connection = sqlite3.connect(database)
+            connection.execute(
+                "INSERT INTO assistant_usage_events VALUES "
+                "(1000000000, datetime('2026-07-24 08:15:00'), '')"
+            )
+            connection.commit()
+            connection.close()
+
+            snapshot = read_copilot_cli_usage(database)
+
+        self.assertEqual(snapshot.windows[0].used, 2)
+        self.assertEqual(
+            snapshot.collected_at.isoformat(), "2026-07-24T08:15:00+00:00"
+        )
+
+    def test_unreadable_timestamp_still_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "session-store.db"
+            self._create_database(database)
+            connection = sqlite3.connect(database)
+            connection.execute("UPDATE assistant_usage_events SET created_at = 'soon'")
+            connection.commit()
+            connection.close()
+
+            with self.assertRaisesRegex(GitHubCopilotProbeError, "timestamp"):
+                read_copilot_cli_usage(database)
+
     def test_missing_database_is_waiting_for_local_usage(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             snapshot = read_copilot_cli_usage(
