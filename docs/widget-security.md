@@ -57,8 +57,10 @@ raw exception messages are never passed through to the interface.
   balance, and the widget performs no GitHub network request. The event-table
   schema is undocumented, so this adapter is classified as private and
   experimental.
-- **Devin:** selects only `windsurf.settings.cachedPlanInfo` from Devin's local
-  SQLite database in read-only/query-only mode. Auth and session rows are not
+- **Devin:** selects only the values of the
+  `windsurf.reactSettings.cachedPlanInfoData` plan records, or the older
+  `windsurf.settings.cachedPlanInfo`, from Devin's local SQLite database in
+  read-only/query-only mode. Record keys, auth rows, and session rows are not
   selected.
 - **Antigravity:** starts the official local `agy` CLI with fixed arguments to
   read its quota report. The CLI retains control of its own authentication, no
