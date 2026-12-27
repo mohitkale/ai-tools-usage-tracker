@@ -63,19 +63,6 @@ python3 scripts/usage_probe.py --pretty codex-live \
   --executable /trusted/path/to/codex
 ```
 
-## Antigravity
-
-Query model quota through the official Antigravity CLI (`agy` 1.5.28 or later,
-signed in with a personal Google Account):
-
-```bash
-python3 scripts/usage_probe.py --pretty antigravity-live --allow-official-process
-```
-
-The consent flag is mandatory. The probe runs `agy --version`,
-`agy login --status`, and `agy usage --json`; it sends no prompt and never
-starts a sign-in. `agy usage` is not available for Gemini API-key sign-ins.
-
 ## Cursor
 
 Cursor individual usage has no public API. The experimental probe can read
@@ -92,3 +79,16 @@ interface is undocumented and can stop working after a Cursor update.
 
 Current adapter boundaries are documented in
 [data-verification.md](data-verification.md).
+
+## Antigravity
+
+Query model quota through the official Antigravity CLI (`agy` 1.5.28 or later,
+signed in with a personal Google Account):
+
+```bash
+python3 scripts/usage_probe.py --pretty antigravity-live --allow-official-process
+```
+
+The consent flag is mandatory. The probe runs `agy --version`,
+`agy login --status`, and `agy usage --json`; it sends no prompt and never
+starts a sign-in. `agy usage` is not available for Gemini API-key sign-ins.
