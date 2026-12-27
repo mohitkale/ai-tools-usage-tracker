@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -10,6 +11,7 @@ from unittest.mock import patch
 
 from ai_usage_tracker.model import DataSource, ProviderSnapshot, QuotaWindow, SnapshotStatus
 from ai_usage_tracker import __version__
+from ai_usage_tracker.adapters import ADAPTERS, ProviderAdapter
 from ai_usage_tracker.providers.github_copilot import GitHubCopilotProbeError
 from ai_usage_tracker.widget_settings import WidgetSettings
 from ai_usage_tracker.widget import (
@@ -331,12 +333,12 @@ class WidgetFormattingTests(unittest.TestCase):
 
 class WidgetCollectorTests(unittest.TestCase):
     def test_demo_collector_uses_only_synthetic_snapshots(self) -> None:
-        with (
-            patch("ai_usage_tracker.widget.read_cursor_usage") as cursor,
-            patch("ai_usage_tracker.widget.read_rate_limits") as codex,
-            patch("ai_usage_tracker.widget.read_copilot_cli_usage") as copilot,
-            patch("ai_usage_tracker.widget.read_devin_usage") as devin,
-            patch("ai_usage_tracker.widget.read_antigravity_usage") as antigravity,
+        def refuse():
+            self.fail("demo mode called a provider")
+
+        with patch.dict(
+            ADAPTERS,
+            {provider_id: ProviderAdapter(provider_id, refuse) for provider_id in ADAPTERS},
         ):
             collector = DemoProviderCollector()
             displays = tuple(
@@ -344,8 +346,6 @@ class WidgetCollectorTests(unittest.TestCase):
             )
 
         self.assertTrue(all(display.status == "available" for display in displays))
-        for provider_call in (cursor, codex, copilot, devin, antigravity):
-            provider_call.assert_not_called()
 
     def test_demo_settings_are_in_memory_and_enable_primary_providers(self) -> None:
         store = DemoSettingsStore()
@@ -362,12 +362,18 @@ class WidgetCollectorTests(unittest.TestCase):
 
         self.assertEqual(store.load(), updated)
 
+    @staticmethod
+    def _failing_copilot(error: Exception):
+        def fail():
+            raise error
+
+        return patch.dict(
+            ADAPTERS, {"github_copilot": replace(ADAPTERS["github_copilot"], read=fail)}
+        )
+
     def test_known_github_failure_returns_static_safe_guidance(self) -> None:
-        with patch(
-            "ai_usage_tracker.widget.read_copilot_cli_usage",
-            side_effect=GitHubCopilotProbeError(
-                "Copilot CLI local usage could not be read safely"
-            ),
+        with self._failing_copilot(
+            GitHubCopilotProbeError("Copilot CLI local usage could not be read safely")
         ):
             display = ProviderCollector().collect("github_copilot")
 
@@ -379,10 +385,7 @@ class WidgetCollectorTests(unittest.TestCase):
         )
 
     def test_unexpected_github_failure_does_not_reach_the_ui(self) -> None:
-        with patch(
-            "ai_usage_tracker.widget.read_copilot_cli_usage",
-            side_effect=RuntimeError("CANARY_SECRET provider output"),
-        ):
+        with self._failing_copilot(RuntimeError("CANARY_SECRET provider output")):
             display = ProviderCollector().collect("github_copilot")
 
         self.assertNotIn("CANARY", repr(display))

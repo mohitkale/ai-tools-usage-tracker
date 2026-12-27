@@ -13,7 +13,7 @@ python3 scripts/usage_widget.py --demo
 Demo mode:
 
 - uses synthetic in-memory snapshots;
-- enables Cursor, Claude Code, and Codex for a representative first view;
+- enables Grok Build, Claude Code, and Codex for a representative first view;
 - never constructs the normal provider collector;
 - does not read provider or application-data files;
 - does not start provider processes;

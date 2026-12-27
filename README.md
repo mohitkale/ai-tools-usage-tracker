@@ -6,8 +6,8 @@
 **One local-first desktop widget for your AI coding usage, quotas, and reset
 times.**
 
-Track Cursor, Codex, Claude Code, GitHub Copilot CLI, Devin, and Antigravity
-across macOS, Windows, and Linux. No telemetry. Existing credentials are never
+Track Claude Code, Codex, Grok Build (formerly Cursor), GitHub Copilot CLI,
+Devin, and Antigravity across macOS, Windows, and Linux. No telemetry. Existing credentials are never
 copied into or stored by the tracker.
 
 <p align="center">
@@ -19,7 +19,7 @@ copied into or stored by the tracker.
 </p>
 
 <p align="center">
-  <em>The real application rendered in its offline synthetic demo mode. No provider was accessed.</em>
+  <em>The real application in its offline demo mode with synthetic data. Taken before Cursor was renamed Grok Build.</em>
 </p>
 
 If this saves you from checking six different usage screens,
@@ -61,36 +61,44 @@ always-on-top view without sending your activity to another analytics service.
 - A single-row compact mode sized to the enabled providers.
 - Explicit permission controls for each provider.
 - Local normalized snapshots only—never raw provider responses.
+- Full keyboard control. See [Accessibility](docs/accessibility.md) for shortcuts
+  and known limits.
 - No telemetry, analytics, remote configuration, or automatic updates.
 
 ## Supported providers
 
 | Provider | What the tracker can show | Availability |
 | --- | --- | --- |
-| Cursor | Spend, Total/Auto/API usage, reset time | Live, experimental |
-| Codex | Rolling quota usage and reset times | Live |
-| Claude Code | Account limits or session context | Live via Claude Code status line |
-| GitHub Copilot CLI | AI credits consumed on this device | Local |
-| Devin | Daily, weekly, and included usage | Cached |
-| Antigravity | Remaining AI credits | Cached |
+| Claude Code | 5-hour and 7-day limits, spend limit, or session context | Live, through the status line |
+| Codex | 5-hour, 7-day, and other rolling limits, or spend limit | Live |
+| Antigravity | 5-hour and weekly quota for Gemini and Claude/GPT models | Live, experimental |
+| Grok Build (formerly Cursor) | Spend, first-party and other models, reset time | Live, experimental |
+| Devin | Daily and weekly quota, included messages | Cached, experimental |
+| GitHub Copilot CLI | AI credits used on this device | Local, experimental |
 
 Every provider is off until you explicitly enable it.
 
+**Experimental** means the provider does not fully document the data we read, so
+an update on their side can break the card. When that happens the card shows an
+error or no data, not a wrong number.
+
 <details>
-<summary><strong>Technical data sources and important limitations</strong></summary>
+<summary><strong>Data sources, official documentation, and limits</strong></summary>
 
-| Provider | Exact source | Important limitation |
-| --- | --- | --- |
-| Cursor | Cursor's pinned desktop usage RPC | Undocumented private interface; reads one existing access token only after explicit opt-in |
-| Codex | Official local `codex app-server` process | The app-server interface is documented as experimental |
-| Claude Code | Official status-line payload | Requires Claude Code; Claude Desktop Chat and free Claude.ai accounts do not expose this source |
-| GitHub Copilot CLI | Aggregate numeric values in the local CLI event database | Shows usage generated on this device, not the remaining account allowance |
-| Devin | Exact normalized plan record in Devin's local cache | The cache schema is undocumented and can change |
-| Antigravity | Exact model-credit record in Antigravity's local cache | The cache schema is undocumented and can change |
+Last checked against the official documentation on 27 December 2026.
 
-Local cache cards are marked **Cached** after 30 minutes. Private or
-undocumented interfaces are experimental, default-disabled, strictly parsed,
-and designed to fail closed.
+| Provider | Exact source | Official documentation | Limits |
+| --- | --- | --- | --- |
+| Claude Code | Status-line JSON | [Status line](https://code.claude.com/docs/en/statusline) | Needs Claude Code. Claude Desktop chats do not provide it |
+| Codex | Local `codex app-server` process | [App server](https://learn.chatgpt.com/docs/app-server) | Per-model limits are not shown |
+| Antigravity | `agy usage --json` | [`agy usage`](https://antigravity.google/docs/cli/commands/usage/) documents the command, not its JSON | Needs `agy` 1.5.28 or later, signed in with a Google account. API keys have no quota to show |
+| Grok Build (formerly Cursor) | The desktop app's own usage request | None for individual accounts | Reads one existing access token, only after you opt in |
+| Devin | The plan record in the desktop app's local database | [Quota](https://docs.devin.ai/desktop/accounts/quota) documents the limits, not the record | Updates only when Devin starts |
+| GitHub Copilot CLI | Totals from the CLI's local database | [Config directory](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference) documents the file, not its tables | Shows use on this device, not what is left on the account |
+
+Data older than 30 minutes is marked **Cached**.
+[Provider data verification](docs/data-verification.md) says what has and has
+not been tested against a real account.
 
 </details>
 
@@ -205,6 +213,21 @@ files, processes, or network access requested before a provider is enabled.
   />
 </p>
 
+### If a provider shows no data
+
+| Provider | Check |
+| --- | --- |
+| Claude Code | Choose **Configure** on the card, then send a prompt in Claude Code |
+| Codex | Run `codex` once and sign in |
+| Antigravity | Run `agy --version` (1.5.28 or later) and `agy login --status` |
+| Grok Build | Open the app and sign in |
+| Devin | Restart the Devin desktop app |
+| GitHub Copilot CLI | Send a prompt in Copilot CLI |
+
+Still stuck? Open **Settings → Copy diagnostics** and paste the result into a
+[bug report](https://github.com/mohitkale/ai-tools-usage-tracker/issues/new?template=bug_report.yml).
+It contains no usage figures, account details, tokens, or file paths.
+
 ## Detailed and compact modes
 
 Use the minus button to switch to a draggable single-row provider strip; use
@@ -275,19 +298,22 @@ redistribute CI bundles or local tester builds as official releases. See the
 Bug reports, documentation improvements, platform testing, and carefully
 scoped provider work are welcome. Start with
 [CONTRIBUTING.md](CONTRIBUTING.md) and read the security rules before proposing
-a provider integration.
+a provider integration. [Provider adapters](docs/provider-adapters.md) explains
+how to add one.
 
 ## Independent project
 
 AI Tools Usage Tracker is an independent open-source project. It is not
-affiliated with, endorsed by, or sponsored by Cursor, OpenAI, Anthropic,
-GitHub, Devin, or Google. Provider names are used only for compatibility
+affiliated with, endorsed by, or sponsored by Grok Build, Cursor,
+OpenAI, Anthropic, GitHub, Devin, or Google. Provider names are used only for compatibility
 identification. See the [trademark policy](docs/trademarks.md).
 
 ## Technical documentation
 
 - [Collector CLI](docs/collector-cli.md)
+- [Provider adapters](docs/provider-adapters.md)
 - [Provider data verification](docs/data-verification.md)
+- [Accessibility](docs/accessibility.md)
 - [Demo and screenshot capture](docs/demo-capture.md)
 - [Packaging and release status](docs/security-audit.md)
 - [Security policy](SECURITY.md)

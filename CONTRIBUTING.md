@@ -34,7 +34,8 @@ synthetic data and cannot access providers or persist settings.
 | Path | Purpose |
 | --- | --- |
 | `src/ai_usage_tracker/` | Collector, normalized model, storage, and widget |
-| `src/ai_usage_tracker/providers/` | Provider-specific adapters and parsers |
+| `src/ai_usage_tracker/adapters.py` | Provider-adapter interface and registry |
+| `src/ai_usage_tracker/providers/` | Provider-specific readers and parsers |
 | `config/providers.json` | Reviewed provider permissions and resources |
 | `scripts/` | Source launchers, packaging, and security audit |
 | `tests/` | Synthetic unit and contract tests |
@@ -52,6 +53,9 @@ Run these before opening a pull request. Live-provider verification must be
 explicit, local, and excluded from committed fixtures and logs.
 
 ## Provider changes
+
+[Provider adapters](docs/provider-adapters.md) describes the interface and the
+steps for adding a provider.
 
 A new or changed provider must declare every path, process, argument,
 credential reference, and network hostname it can access. Prefer an official
