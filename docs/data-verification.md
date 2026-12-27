@@ -38,6 +38,10 @@ not misrepresent session context as an account allowance. Claude Code is not
 included in the free Claude.ai plan, and Claude Desktop Chat does not emit this
 status-line payload.
 
+Behind a Claude apps gateway, `rate_limits.spend_limit` replaces those windows.
+The adapter shows its percentage, capped at 100, and the dollar amounts when
+Claude supplies both of them.
+
 The `claude-capture` command can serve as that status-line target. It writes one
 normalized snapshot atomically with user-only permissions and prints a short
 status-line summary. It does not retain the incoming payload. The widget can add
@@ -62,6 +66,10 @@ The adapter:
 - Discards initialization metadata, notifications, plan information, balances,
   reset-credit identifiers, and raw responses.
 - Returns only the normalized snapshot.
+- Reads the spend limit in `individualLimit` when Codex reports one. An
+  uncapped account shows the amount spent without a percentage.
+
+Per-model limits (`rateLimitsByLimitId`) are not shown yet.
 
 The method is experimental in Codex, so schema changes must fail closed and be
 covered by new fixtures before release.

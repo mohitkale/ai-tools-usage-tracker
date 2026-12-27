@@ -60,6 +60,70 @@ class CodexRateLimitParserTests(unittest.TestCase):
         snapshot = parse_rate_limits_result({}, collected_at=self.now)
         self.assertEqual(snapshot.status, SnapshotStatus.NO_DATA)
 
+    def test_labels_longer_windows_in_whole_units(self) -> None:
+        for minutes, label in (
+            (300, "5 hour"),
+            (1440, "24 hour"),
+            (43200, "30 day"),
+            (120, "2 hour"),
+            (90, "90 minute"),
+        ):
+            snapshot = parse_rate_limits_result(
+                {
+                    "rateLimits": {
+                        "primary": {"usedPercent": 1, "windowDurationMins": minutes}
+                    }
+                }
+            )
+            with self.subTest(minutes=minutes):
+                self.assertEqual(snapshot.windows[0].label, label)
+
+    @staticmethod
+    def _spend(**limit: object):
+        return parse_rate_limits_result(
+            {
+                "rateLimits": {
+                    "primary": None,
+                    "secondary": None,
+                    "individualLimit": {
+                        "used": "12.50",
+                        "limit": "50",
+                        "remainingPercent": 75,
+                        "resetsAt": 1785110400,
+                        **limit,
+                    },
+                }
+            }
+        ).windows[0]
+
+    def test_reads_spend_limit_when_there_are_no_rolling_windows(self) -> None:
+        dollars = self._spend(unit="usd")
+        self.assertEqual((dollars.used, dollars.limit), (1250, 5000))
+        self.assertEqual(dollars.unit, "currency_cents")
+        self.assertEqual(dollars.used_percent, 25)
+
+        credits = self._spend()
+        self.assertEqual((credits.used, credits.limit), (12.5, 50))
+        self.assertEqual(credits.unit, "credits")
+
+    def test_uncapped_spend_has_no_percentage(self) -> None:
+        window = self._spend(unit="usd", limit="unlimited", remainingPercent=100)
+        self.assertEqual(window.label, "Spend")
+        self.assertIsNone(window.limit)
+        self.assertIsNone(window.used_percent)
+
+    def test_malformed_spend_limit_fails_closed(self) -> None:
+        for limit in (
+            {"unit": "CANARY"},
+            {"used": 12},
+            {"used": "nan"},
+            {"used": "1e9"},
+            {"limit": None},
+            {"remainingPercent": 101},
+        ):
+            with self.subTest(limit=limit), self.assertRaises(ValueError):
+                self._spend(**limit)
+
     def test_rejects_invalid_window_duration(self) -> None:
         with self.assertRaisesRegex(ValueError, "positive"):
             parse_rate_limits_result(

@@ -25,6 +25,28 @@ def _reset_time(value: Any, field: str) -> datetime | None:
     return datetime.fromtimestamp(timestamp, tz=UTC)
 
 
+def _spend_limit(value: Any) -> QuotaWindow:
+    if not isinstance(value, dict):
+        raise ValueError("Claude spend_limit must be an object")
+    field = "rate_limits.spend_limit"
+    # Claude reports more than 100 once the limit is exceeded.
+    percentage = min(
+        _number(value.get("used_percentage"), f"{field}.used_percentage"), 100
+    )
+    # The dollar amounts arrive later than the percentage and can be absent.
+    used, limit = value.get("used_usd"), value.get("limit_usd")
+    has_amounts = used is not None and limit is not None
+    return QuotaWindow(
+        id="spend_limit",
+        label="Spend limit",
+        unit="currency_cents" if has_amounts else "percent",
+        used=_number(used, f"{field}.used_usd") * 100 if has_amounts else None,
+        limit=_number(limit, f"{field}.limit_usd") * 100 if has_amounts else None,
+        used_percent=percentage,
+        resets_at=_reset_time(value.get("resets_at"), f"{field}.resets_at"),
+    )
+
+
 def parse_status_payload(
     payload: bytes,
     *,
@@ -73,6 +95,10 @@ def parse_status_payload(
                 ),
             )
         )
+
+    spend_limit = rate_limits.get("spend_limit") if rate_limits else None
+    if spend_limit is not None:
+        windows.append(_spend_limit(spend_limit))
 
     if not windows:
         context_window = document.get("context_window")
