@@ -29,10 +29,16 @@ class ManifestTests(unittest.TestCase):
             "claude",
             "cursor",
             "devin",
-            "antigravity",
             "github_copilot",
         ):
             self.assertTrue(providers[provider_id].paths)
+
+    def test_antigravity_uses_only_the_official_process(self) -> None:
+        providers = {provider.id: provider for provider in load_manifest()}
+        antigravity = providers["antigravity"]
+        self.assertNotIn("private_state", antigravity.permissions)
+        self.assertEqual(antigravity.paths, ())
+        self.assertEqual(antigravity.executables, ("agy",))
 
 
 if __name__ == "__main__":

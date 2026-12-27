@@ -87,20 +87,16 @@
     {
       "id": "antigravity",
       "display_name": "Antigravity",
-      "stability": "private_experimental",
+      "stability": "experimental",
       "enabled_by_default": false,
-      "permissions": ["local_metadata", "private_state"],
-      "credential_access": "none",
+      "permissions": ["local_metadata", "local_process", "delegated_provider_network"],
+      "credential_access": "delegated_to_official_process",
       "network_hosts": [],
       "discovery": {
-        "executables": ["antigravity"],
-        "paths": [
-          "macOS:~/Library/Application Support/Antigravity/User/globalStorage/state.vscdb",
-          "Windows:%APPDATA%/Antigravity/User/globalStorage/state.vscdb",
-          "Linux:${XDG_CONFIG_HOME:-~/.config}/Antigravity/User/globalStorage/state.vscdb"
-        ]
+        "executables": ["agy"],
+        "paths": []
       },
-      "notes": "Reads only antigravityUnifiedStateSync.modelCredits from the local state database in read-only mode; the OAuth record is never selected."
+      "notes": "Runs the official Antigravity CLI (1.5.28 or later) with three fixed argument lists: --version, login --status, and usage --json with its log discarded. No prompt is sent, no sign-in is started, and only quota limits are kept."
     }
   ]
 }

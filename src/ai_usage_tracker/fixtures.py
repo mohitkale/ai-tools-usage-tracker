@@ -157,10 +157,20 @@ def antigravity_snapshot(
         collected_at=collected_at,
         windows=(
             QuotaWindow(
-                id="model_credits",
-                label="AI credits",
-                unit="credits",
-                remaining=1380,
+                id="gemini_5h",
+                label="Gemini 5h",
+                unit="percent",
+                used_percent=22,
+                window_seconds=5 * 60 * 60,
+                resets_at=datetime(2026, 7, 24, 16, 0, tzinfo=UTC),
+            ),
+            QuotaWindow(
+                id="gemini_weekly",
+                label="Gemini 7d",
+                unit="percent",
+                used_percent=48,
+                window_seconds=7 * 24 * 60 * 60,
+                resets_at=datetime(2026, 7, 29, 0, 0, tzinfo=UTC),
             ),
         ),
     )

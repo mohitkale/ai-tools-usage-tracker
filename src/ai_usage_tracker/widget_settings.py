@@ -16,6 +16,12 @@ MAX_SETTINGS_BYTES = 16 * 1024
 SUPPORTED_PROVIDERS = frozenset(
     {"antigravity", "claude", "codex", "cursor", "devin", "github_copilot"}
 )
+SETTINGS_SCHEMA_VERSION = 2
+# Providers whose access changed in each schema version. Consent given to the
+# old access does not carry over, so they return to off until enabled again.
+# Version 2: Antigravity moved from a local cache to its official CLI, which
+# starts a process and uses the network.
+CONSENT_RESET_SINCE_VERSION_1 = frozenset({"antigravity"})
 ALLOWED_REFRESH_MINUTES = frozenset({2, 5, 10, 15, 30})
 
 
@@ -35,7 +41,7 @@ class WidgetSettings:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "schema_version": 1,
+            "schema_version": SETTINGS_SCHEMA_VERSION,
             "enabled_providers": sorted(self.enabled_providers),
             "refresh_minutes": self.refresh_minutes,
             "always_on_top": self.always_on_top,
@@ -51,18 +57,26 @@ def _parse_settings(document: Any) -> WidgetSettings:
         "refresh_minutes",
         "always_on_top",
     }
-    if set(document) != expected or document.get("schema_version") != 1:
+    version = document.get("schema_version")
+    if (
+        set(document) != expected
+        or type(version) is not int
+        or version not in (1, SETTINGS_SCHEMA_VERSION)
+    ):
         raise ValueError("widget settings have an unsupported schema")
     providers = document.get("enabled_providers")
     if not isinstance(providers, list) or any(
         not isinstance(provider, str) for provider in providers
     ):
         raise ValueError("enabled_providers must be a list of provider identifiers")
+    enabled = frozenset(providers)
+    if version == 1:
+        enabled -= CONSENT_RESET_SINCE_VERSION_1
     refresh_minutes = document.get("refresh_minutes")
     if isinstance(refresh_minutes, bool) or not isinstance(refresh_minutes, int):
         raise ValueError("refresh_minutes must be an integer")
     return WidgetSettings(
-        enabled_providers=frozenset(providers),
+        enabled_providers=enabled,
         refresh_minutes=refresh_minutes,
         always_on_top=document.get("always_on_top"),
     )

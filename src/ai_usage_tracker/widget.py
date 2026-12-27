@@ -57,7 +57,7 @@ PROVIDER_DESCRIPTIONS = {
     "codex": "Starts the official local Codex process; Codex keeps control of its own login.",
     "github_copilot": "Reads only aggregate AI-credit totals from Copilot CLI's undocumented local event database; credentials and prompts are excluded.",
     "devin": "Reads only Devin's undocumented normalized plan cache; authentication records are excluded.",
-    "antigravity": "Reads only Antigravity's undocumented model-credit cache; OAuth state is excluded.",
+    "antigravity": "Runs the official Antigravity CLI (agy) to read quota; agy keeps control of its own login.",
 }
 PROVIDER_SUMMARIES = {
     "cursor": "Live billing-cycle usage",
@@ -65,7 +65,14 @@ PROVIDER_SUMMARIES = {
     "codex": "Rolling usage windows",
     "github_copilot": "Local Copilot CLI AI-credit usage",
     "devin": "Quota and included usage",
-    "antigravity": "Available AI credits",
+    "antigravity": "5-hour and weekly model quota",
+}
+# Static setup guidance for a failed refresh; exception text is never shown.
+PROVIDER_ERROR_HINTS = {
+    "antigravity": (
+        "Needs Antigravity CLI (agy) 1.5.28 or later, signed in with a Google "
+        "account. Run `agy login`, then retry."
+    ),
 }
 PROVIDER_COLORS = {
     "cursor": "#7C8CFF",
@@ -1125,8 +1132,9 @@ class UsageWidget:
         if display.status == "loading":
             return display.detail or "Checking the latest usage…"
         if display.status == "error":
-            return display.detail or (
-                "Could not refresh. Your saved provider session was not changed."
+            return display.detail or PROVIDER_ERROR_HINTS.get(
+                display.provider_id,
+                "Could not refresh. Your saved provider session was not changed.",
             )
         if display.status == "no_data" and display.provider_id == "claude":
             if display.status_text == "Code setup required":
@@ -1142,7 +1150,7 @@ class UsageWidget:
         if display.status == "no_data" and display.provider_id == "devin":
             return "Open Devin once to refresh its normalized local plan cache."
         if display.status == "no_data" and display.provider_id == "antigravity":
-            return "Open Antigravity's usage/settings view to refresh its local cache."
+            return "Antigravity reported no metered limits for this account."
         if display.status == "no_data" and display.provider_id == "github_copilot":
             return "Send a prompt in Copilot CLI, then refresh to read its local AI-credit total."
         if display.status == "no_data":

@@ -6,7 +6,6 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from ai_usage_tracker.providers.antigravity import default_antigravity_database
 from ai_usage_tracker.providers.cursor import default_cursor_database
 from ai_usage_tracker.providers.devin import default_devin_database
 from ai_usage_tracker.providers.github_copilot import default_copilot_cli_database
@@ -38,14 +37,6 @@ class PlatformPathTests(unittest.TestCase):
                     default_devin_database(),
                     roaming
                     / "Devin"
-                    / "User"
-                    / "globalStorage"
-                    / "state.vscdb",
-                )
-                self.assertEqual(
-                    default_antigravity_database(),
-                    roaming
-                    / "Antigravity"
                     / "User"
                     / "globalStorage"
                     / "state.vscdb",

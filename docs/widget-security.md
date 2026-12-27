@@ -60,9 +60,9 @@ raw exception messages are never passed through to the interface.
 - **Devin:** selects only `windsurf.settings.cachedPlanInfo` from Devin's local
   SQLite database in read-only/query-only mode. Auth and session rows are not
   selected.
-- **Antigravity:** selects only
-  `antigravityUnifiedStateSync.modelCredits` from Antigravity's local SQLite
-  database in read-only/query-only mode. Its separate OAuth row is not selected.
+- **Antigravity:** starts the official local `agy` CLI with fixed arguments to
+  read its quota report. The CLI retains control of its own authentication, no
+  prompt is sent, and no Antigravity file or database is opened.
 
 No adapter enumerates the operating-system keychain. The widget has no
 telemetry, crash uploader, remote configuration, automatic update client, or
