@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 from typing import Any, Sequence
 
+from .diagnostics import diagnostics_from_store
 from .discovery import discover_all
 from .fixtures import all_snapshots
 from .manifest import load_manifest
@@ -16,6 +17,7 @@ from .security import redact
 from .security import redact_text
 from .storage import SnapshotStore
 from .verification import verify_ui_readiness
+from .widget_settings import WidgetSettingsStore
 
 
 def _print_json(value: Any, pretty: bool) -> None:
@@ -101,6 +103,14 @@ def _parser() -> argparse.ArgumentParser:
         "--database",
         help="override the Cursor state database path",
     )
+    diagnostics = subparsers.add_parser(
+        "diagnostics",
+        help="describe the local setup without paths, account details, or usage",
+    )
+    diagnostics.add_argument(
+        "--data-dir",
+        help="override the app data directory; intended for testing and portable installs",
+    )
     subparsers.add_parser(
         "permissions",
         help="show the reviewed permission declaration for every provider",
@@ -175,6 +185,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             database = Path(args.database) if args.database else None
             snapshot = read_cursor_usage(database)
             _print_json(snapshot.to_dict(), args.pretty)
+        elif args.command == "diagnostics":
+            store = WidgetSettingsStore(Path(args.data_dir) if args.data_dir else None)
+            _print_json(diagnostics_from_store(store), args.pretty)
         elif args.command == "permissions":
             _print_json(
                 {

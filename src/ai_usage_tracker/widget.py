@@ -4,6 +4,7 @@ import argparse
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 import importlib
+import json
 from pathlib import Path
 import queue
 import sys
@@ -12,6 +13,7 @@ import time
 from typing import Any, Collection, Mapping, Sequence
 
 from . import __version__
+from .diagnostics import build_diagnostics
 from .fixtures import all_snapshots
 from .model import ProviderSnapshot
 from .providers.antigravity import read_antigravity_usage
@@ -445,10 +447,12 @@ class UsageWidget:
             if sys.platform == "win32"
             else "DejaVu Sans"
         )
+        self.settings_state = "loaded"
         try:
             self.settings = settings_store.load()
         except (OSError, ValueError):
             self.settings = WidgetSettings()
+            self.settings_state = "unreadable"
         self.results: queue.Queue[ProviderDisplay] = queue.Queue()
         self.in_progress: set[str] = set()
         self.closed = False
@@ -1652,6 +1656,9 @@ class UsageWidget:
 
         actions = self.tk.Frame(dialog, bg=self.BG)
         actions.pack(fill="x", padx=20, pady=(18, 15))
+        self._button(
+            actions, "Copy diagnostics", lambda: self.copy_diagnostics(dialog)
+        ).pack(side="left")
         self._button(actions, "Cancel", dialog.destroy).pack(side="right")
 
         def save() -> None:
@@ -1671,6 +1678,31 @@ class UsageWidget:
 
         save_button = self._button(actions, "Save & refresh", save, accent=True)
         save_button.pack(side="right", padx=(0, 8))
+
+    def diagnostics_text(self) -> str:
+        document = build_diagnostics(
+            self.settings,
+            settings_state="demo" if self.demo_mode else self.settings_state,
+            results={
+                provider_id: display.status
+                for provider_id, display in self.displays.items()
+            },
+            tk_version=str(self.tk.TkVersion),
+            check_setup=not self.demo_mode,
+        )
+        return json.dumps(document, indent=2)
+
+    def copy_diagnostics(self, parent: Any) -> None:
+        text = self.diagnostics_text()
+        self.root.clipboard_clear()
+        self.root.clipboard_append(text)
+        self.messagebox.showinfo(
+            "Diagnostics copied",
+            "Paste them into a bug report. They list versions, settings, and the "
+            "state of each enabled provider. They contain no usage figures, account "
+            "details, tokens, or file paths.",
+            parent=parent,
+        )
 
     def close(self) -> None:
         self.closed = True
