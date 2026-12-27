@@ -40,7 +40,7 @@ body:
       label: Affected provider
       options:
         - None / application UI
-        - Cursor
+        - Grok Build (formerly Cursor)
         - Claude Code
         - Codex
         - Devin

@@ -44,7 +44,7 @@ PROVIDER_ORDER = (
     "github_copilot",
 )
 PROVIDER_NAMES = {
-    "cursor": "Cursor",
+    "cursor": "Grok Build",
     "claude": "Claude",
     "codex": "Codex",
     "github_copilot": "GitHub Copilot",
@@ -52,7 +52,7 @@ PROVIDER_NAMES = {
     "antigravity": "Antigravity",
 }
 PROVIDER_DESCRIPTIONS = {
-    "cursor": "Reads one exact Cursor session record and sends it only to Cursor's usage RPC.",
+    "cursor": "Formerly Cursor. Reads one exact session record and sends it only to its usage RPC.",
     "claude": "Reads only the normalized local status snapshot; no credential or network access.",
     "codex": "Starts the official local Codex process; Codex keeps control of its own login.",
     "github_copilot": "Reads only aggregate AI-credit totals from Copilot CLI's undocumented local event database; credentials and prompts are excluded.",
@@ -60,7 +60,7 @@ PROVIDER_DESCRIPTIONS = {
     "antigravity": "Runs the official Antigravity CLI (agy) to read quota; agy keeps control of its own login.",
 }
 PROVIDER_SUMMARIES = {
-    "cursor": "Live billing-cycle usage",
+    "cursor": "Formerly Cursor · billing-cycle usage",
     "claude": "Plan limits or session context",
     "codex": "Rolling usage windows",
     "github_copilot": "Local Copilot CLI AI-credit usage",
@@ -90,7 +90,7 @@ PROVIDER_COLORS = {
     "antigravity": "#F2B84B",
 }
 PROVIDER_MARKS = {
-    "cursor": "C",
+    "cursor": "G",
     "claude": "A",
     "codex": "O",
     "github_copilot": "GH",

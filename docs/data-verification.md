@@ -66,19 +66,27 @@ The adapter:
 The method is experimental in Codex, so schema changes must fail closed and be
 covered by new fixtures before release.
 
-### Cursor
+### Grok Build (formerly Cursor)
 
-The private, default-disabled adapter was exercised against the installed
-Cursor desktop client and returned an available billing-cycle snapshot with a
-total-usage amount, Cursor's total/Auto/API percentages, window duration, and
-reset time. Live
-values were observed only in process output and were not written to this
-repository.
+[Cursor became Grok Build](https://grok.com/news/cursor-is-now-grok-build) on
+30 November 2026. The
+[data folder is still `Cursor`](https://docs.grok.com/build/agents-window/enterprise/endpoint-security)
+and the service still uses `cursor.sh`, so the adapter and its `cursor` id are
+unchanged. The two usage pools are now called
+[first-party and other models](https://docs.grok.com/build/agents-window/help/models-and-usage/usage-limits);
+they were Auto and API. The renamed app has not been checked with a live
+account.
+
+Before the rename, the private, default-disabled adapter was exercised against
+the installed Cursor desktop client and returned an available billing-cycle
+snapshot with a total-usage amount, its total/Auto/API percentages, window
+duration, and reset time. Live values were observed only in process output and
+were not written to this repository.
 
 The adapter:
 
 - Requires `--allow-private-cursor-session` before reading any credential.
-- Opens only Cursor's `User/globalStorage/state.vscdb` in SQLite read-only and
+- Opens only the app's `User/globalStorage/state.vscdb` in SQLite read-only and
   query-only modes.
 - Selects only the exact `cursorAuth/accessToken` key; it does not read the
   refresh token, profile, conversations, prompts, or source code.
@@ -88,9 +96,9 @@ The adapter:
   size-bounded response.
 - Does not print, persist, log, or include the token or raw response in errors.
 
-This RPC is the interface used by the installed Cursor desktop application, but
+This RPC is the interface used by the installed desktop application, but
 it is undocumented. The adapter therefore remains experimental and disabled by
-default; a Cursor schema or authentication change must fail closed.
+default; a schema or authentication change must fail closed.
 
 ### GitHub Copilot
 

@@ -63,11 +63,11 @@ python3 scripts/usage_probe.py --pretty codex-live \
   --executable /trusted/path/to/codex
 ```
 
-## Cursor
+## Grok Build (formerly Cursor)
 
-Cursor individual usage has no public API. The experimental probe can read
-exactly `cursorAuth/accessToken` from Cursor's SQLite state in read-only mode
-and send it only to Cursor's pinned usage RPC:
+Individual usage has no public API. The experimental probe can read exactly
+`cursorAuth/accessToken` from the app's SQLite state in read-only mode and send
+it only to the pinned usage RPC:
 
 ```bash
 python3 scripts/usage_probe.py --pretty cursor-live \
@@ -75,7 +75,7 @@ python3 scripts/usage_probe.py --pretty cursor-live \
 ```
 
 The token is not printed, persisted, logged, or included in errors. The
-interface is undocumented and can stop working after a Cursor update.
+interface is undocumented and can stop working after an app update.
 
 Current adapter boundaries are documented in
 [data-verification.md](data-verification.md).

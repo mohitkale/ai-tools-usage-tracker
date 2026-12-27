@@ -68,7 +68,7 @@
     },
     {
       "id": "cursor",
-      "display_name": "Cursor",
+      "display_name": "Grok Build",
       "stability": "private_experimental",
       "enabled_by_default": false,
       "permissions": ["local_metadata", "private_state", "provider_network"],
@@ -82,7 +82,7 @@
           "Linux:${XDG_CONFIG_HOME:-~/.config}/Cursor/User/globalStorage/state.vscdb"
         ]
       },
-      "notes": "Explicit opt-in reads only cursorAuth/accessToken from Cursor/User/globalStorage/state.vscdb in read-only mode, calls only the official api2.cursor.sh usage RPC, and retains only normalized quota fields."
+      "notes": "Formerly Cursor; the data folder and host kept their names. Explicit opt-in reads only cursorAuth/accessToken from Cursor/User/globalStorage/state.vscdb in read-only mode, calls only the official api2.cursor.sh usage RPC, and retains only normalized quota fields."
     },
     {
       "id": "antigravity",
