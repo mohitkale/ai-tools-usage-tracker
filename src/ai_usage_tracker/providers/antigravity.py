@@ -32,8 +32,8 @@ DEFAULT_TIMEOUT_SECONDS = 90.0
 VERSION_PATTERN = re.compile(rb"\s*v?(\d{1,4})\.(\d{1,4})\.(\d{1,4})\s*")
 
 WINDOW_KINDS = {
-    "5h": ("5h", "5 hour", 5 * 60 * 60),
-    "weekly": ("weekly", "weekly", 7 * 24 * 60 * 60),
+    "5h": ("5h", "5h", 5 * 60 * 60),
+    "weekly": ("weekly", "7d", 7 * 24 * 60 * 60),
 }
 
 

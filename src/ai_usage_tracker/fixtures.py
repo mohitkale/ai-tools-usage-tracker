@@ -158,7 +158,7 @@ def antigravity_snapshot(
         windows=(
             QuotaWindow(
                 id="gemini_5h",
-                label="Gemini 5 hour",
+                label="Gemini 5h",
                 unit="percent",
                 used_percent=22,
                 window_seconds=5 * 60 * 60,
@@ -166,7 +166,7 @@ def antigravity_snapshot(
             ),
             QuotaWindow(
                 id="gemini_weekly",
-                label="Gemini weekly",
+                label="Gemini 7d",
                 unit="percent",
                 used_percent=48,
                 window_seconds=7 * 24 * 60 * 60,

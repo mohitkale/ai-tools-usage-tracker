@@ -87,10 +87,10 @@ class AntigravityReportTests(unittest.TestCase):
         self.assertEqual(
             [(w.label, w.used_percent) for w in snapshot.windows],
             [
-                ("Gemini 5 hour", 50),
-                ("Claude/GPT 5 hour", 0),
-                ("Gemini weekly", 25),
-                ("Other weekly", 90),
+                ("Gemini 5h", 50),
+                ("Claude/GPT 5h", 0),
+                ("Gemini 7d", 25),
+                ("Other 7d", 90),
             ],
         )
         self.assertEqual(
