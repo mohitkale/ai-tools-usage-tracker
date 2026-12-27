@@ -88,9 +88,8 @@ def read_copilot_cli_usage(database: Path | None = None) -> ProviderSnapshot:
                 "Copilot CLI local usage timestamp is invalid"
             ) from exc
         if parsed.tzinfo is None:
-            raise GitHubCopilotProbeError(
-                "Copilot CLI local usage timestamp is invalid"
-            )
+            # SQLite's datetime('now'), the column default, is UTC without an offset.
+            parsed = parsed.replace(tzinfo=UTC)
         collected_at = parsed.astimezone(UTC)
 
     if count == 0:
