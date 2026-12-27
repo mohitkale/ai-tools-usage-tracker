@@ -64,7 +64,7 @@
           "Linux:${XDG_CONFIG_HOME:-~/.config}/Devin/User/globalStorage/state.vscdb"
         ]
       },
-      "notes": "Reads only windsurf.settings.cachedPlanInfo from Devin's local state database in read-only mode; auth and session records are never selected."
+      "notes": "Reads only the plan records windsurf.reactSettings.cachedPlanInfoData (one per account) or, when absent, windsurf.settings.cachedPlanInfo from Devin's local state database in read-only mode; record keys, auth, and session records are never selected."
     },
     {
       "id": "cursor",

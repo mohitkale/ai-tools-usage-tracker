@@ -13,7 +13,11 @@ from ..model import DataSource, ProviderSnapshot, QuotaWindow, SnapshotStatus, u
 from ..security import absolute_environment_path
 
 
-DEVIN_PLAN_KEY = "windsurf.settings.cachedPlanInfo"
+# Current releases keep one plan record per signed-in account and append the
+# account identifier to the key. That key is matched but never selected.
+DEVIN_PLAN_KEY_PREFIX = "windsurf.reactSettings.cachedPlanInfoData"
+LEGACY_DEVIN_PLAN_KEY = "windsurf.settings.cachedPlanInfo"
+MAX_PLAN_RECORDS = 8
 MAX_PLAN_BYTES = 128 * 1024
 
 
@@ -41,6 +45,18 @@ def default_devin_database() -> Path:
     return base / "Devin" / "User" / "globalStorage" / "state.vscdb"
 
 
+def _plan_end(payload: bytes) -> float:
+    """Rank records so that a current plan wins over an expired one."""
+    try:
+        document = json.loads(payload)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return -1.0
+    value = document.get("endTimestamp") if isinstance(document, dict) else None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return 0.0
+    return float(value)
+
+
 def _read_cached_plan(database: Path) -> bytes:
     if database.is_symlink():
         raise DevinProbeError("Devin's local state database is a symlink")
@@ -55,32 +71,38 @@ def _read_cached_plan(database: Path) -> bytes:
         connection = sqlite3.connect(uri, uri=True, timeout=1, isolation_level=None)
         try:
             connection.execute("PRAGMA query_only = ON")
-            row = connection.execute(
-                "SELECT value FROM ItemTable WHERE key = ? LIMIT 1", (DEVIN_PLAN_KEY,)
-            ).fetchone()
+            rows = connection.execute(
+                "SELECT value FROM ItemTable WHERE key = ? OR key GLOB ? LIMIT ?",
+                (
+                    DEVIN_PLAN_KEY_PREFIX,
+                    f"{DEVIN_PLAN_KEY_PREFIX}:*",
+                    MAX_PLAN_RECORDS,
+                ),
+            ).fetchall()
+            if not rows:
+                rows = connection.execute(
+                    "SELECT value FROM ItemTable WHERE key = ? LIMIT 1",
+                    (LEGACY_DEVIN_PLAN_KEY,),
+                ).fetchall()
         finally:
             connection.close()
     except sqlite3.Error as exc:
         raise DevinProbeError("Devin's local usage cache could not be read safely") from exc
-    if row is None or not isinstance(row[0], str):
+    payloads = [row[0].encode("utf-8") for row in rows if isinstance(row[0], str)]
+    if not payloads:
         raise DevinProbeError("Devin has not cached plan usage yet")
-    payload = row[0].encode("utf-8")
-    if len(payload) > MAX_PLAN_BYTES:
+    if any(len(payload) > MAX_PLAN_BYTES for payload in payloads):
         raise DevinProbeError("Devin's local usage cache exceeded the size limit")
-    return payload
-
-
-def _number(value: Any, field: str) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError(f"{field} must be numeric")
-    result = float(value)
-    if result < 0:
-        raise ValueError(f"{field} cannot be negative")
-    return result
+    return max(payloads, key=_plan_end)
 
 
 def _optional_number(value: Any, field: str) -> float | None:
-    return None if value is None else _number(value, field)
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{field} must be numeric")
+    # Devin writes -1 for a counter that does not apply to the plan.
+    return float(value) if value >= 0 else None
 
 
 def _reset(value: Any, field: str) -> datetime | None:
@@ -100,6 +122,7 @@ def parse_cached_plan(
     payload: bytes,
     *,
     collected_at: datetime | None = None,
+    now: datetime | None = None,
 ) -> ProviderSnapshot:
     if len(payload) > MAX_PLAN_BYTES:
         raise ValueError("Devin plan payload exceeds the size limit")
@@ -110,28 +133,41 @@ def parse_cached_plan(
     if not isinstance(document, dict):
         raise ValueError("Devin plan payload must be an object")
 
-    now = collected_at or utc_now()
+    current_time = now or utc_now()
+    collected = collected_at or current_time
     windows: list[QuotaWindow] = []
-    quota = document.get("quotaUsage")
+    # Current records are flat. Older ones nested the same fields.
+    quota = document.get("quotaUsage", document)
     if quota is not None:
         if not isinstance(quota, dict):
             raise ValueError("Devin quota usage is invalid")
-        for window_id, label, remaining_key, reset_key, seconds in (
-            ("daily", "Daily quota", "dailyRemainingPercent", "dailyResetAtUnix", 86400),
+        for window_id, label, remaining_key, reset_key, hidden_key, seconds in (
+            (
+                "daily",
+                "Daily quota",
+                "dailyRemainingPercent",
+                "dailyResetAtUnix",
+                "hideDailyQuota",
+                86400,
+            ),
             (
                 "weekly",
                 "Weekly quota",
                 "weeklyRemainingPercent",
                 "weeklyResetAtUnix",
+                "hideWeeklyQuota",
                 7 * 86400,
             ),
         ):
+            if quota.get(hidden_key) is True:
+                continue
             remaining = _optional_number(quota.get(remaining_key), remaining_key)
             if remaining is None:
                 continue
             resets_at = _reset(quota.get(reset_key), reset_key)
-            if resets_at is not None and resets_at <= utc_now():
-                resets_at = None
+            if resets_at is not None and resets_at <= current_time:
+                # The figure belongs to a window that no longer exists.
+                continue
             windows.append(
                 QuotaWindow(
                     id=window_id,
@@ -169,13 +205,31 @@ def parse_cached_plan(
                 )
             )
 
+    remaining_messages = _optional_number(
+        document.get("remainingMessages"), "remainingMessages"
+    )
+    total_messages = _optional_number(document.get("totalMessages"), "totalMessages")
+    if remaining_messages is not None and total_messages:
+        used_messages = max(total_messages - remaining_messages, 0)
+        windows.append(
+            QuotaWindow(
+                id="messages",
+                label="Messages",
+                unit="count",
+                used=used_messages,
+                limit=total_messages,
+                remaining=remaining_messages,
+                used_percent=used_messages / total_messages * 100,
+            )
+        )
+
     if not windows:
         return ProviderSnapshot(
             provider_id="devin",
             display_name="Devin",
             status=SnapshotStatus.NO_DATA,
             source=DataSource.PRIVATE_LOCAL_STATE,
-            collected_at=now,
+            collected_at=collected,
             message="Devin has not cached supported plan usage.",
         )
     return ProviderSnapshot(
@@ -183,7 +237,7 @@ def parse_cached_plan(
         display_name="Devin",
         status=SnapshotStatus.AVAILABLE,
         source=DataSource.PRIVATE_LOCAL_STATE,
-        collected_at=now,
+        collected_at=collected,
         windows=tuple(windows),
     )
 

@@ -67,6 +67,13 @@ PROVIDER_SUMMARIES = {
     "devin": "Quota and included usage",
     "antigravity": "Available AI credits",
 }
+# Devin records its plan when the app starts, and unrelated writes keep the
+# database file looking new, so its figures are never presented as live.
+PROVIDER_SOURCE_LABELS = {
+    "cursor": "Live API",
+    "github_copilot": "Local",
+    "devin": "Cached",
+}
 PROVIDER_COLORS = {
     "cursor": "#7C8CFF",
     "claude": "#D97757",
@@ -237,13 +244,7 @@ def display_from_snapshot(snapshot: ProviderSnapshot | Mapping[str, Any]) -> Pro
         )
     if not windows:
         return ProviderDisplay(provider_id, display_name, "no_data", "Waiting for data")
-    status_text = (
-        "Live API"
-        if provider_id == "cursor"
-        else "Local"
-        if provider_id == "github_copilot"
-        else "Live"
-    )
+    status_text = PROVIDER_SOURCE_LABELS.get(provider_id, "Live")
     collected_at = document.get("collected_at")
     if isinstance(collected_at, str):
         try:
@@ -1140,7 +1141,7 @@ class UsageWidget:
                 return "Claude already has a different status line, so it was left unchanged."
             return "No plan limits were supplied. On the free tier, send another Claude Code prompt for session context."
         if display.status == "no_data" and display.provider_id == "devin":
-            return "Open Devin once to refresh its normalized local plan cache."
+            return "Restart Devin to refresh its local plan cache."
         if display.status == "no_data" and display.provider_id == "antigravity":
             return "Open Antigravity's usage/settings view to refresh its local cache."
         if display.status == "no_data" and display.provider_id == "github_copilot":

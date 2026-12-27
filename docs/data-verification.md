@@ -111,11 +111,23 @@ official CLI.
 
 ### Devin
 
-The installed Devin desktop app was verified to cache a normalized plan record
-containing daily/weekly quota values and included usage counters. The adapter
-selects that exact record only, ignores all text/account metadata, and marks old
-cache data as cached in the widget. This cache schema is undocumented and is
-therefore classified as private experimental state.
+Devin documents its [per-user data folder](https://docs.devin.ai/desktop/devin-desktop-faq)
+and its [daily and weekly quota](https://docs.devin.ai/desktop/accounts/quota),
+but not the record that caches the quota. Several independent open-source
+clients report that current releases store it as
+`windsurf.reactSettings.cachedPlanInfoData:<account>` with flat fields. The
+adapter reads that record first and falls back to the older
+`windsurf.settings.cachedPlanInfo`.
+
+- The key contains an account identifier. It is matched, never selected.
+- With several accounts, the plan that ends last is shown.
+- Only quota percentages, message counts, and reset times are read. `-1` means
+  "not applicable" and is skipped, as is any window whose reset has passed.
+- Devin writes the record when the app starts, so the card always says
+  **Cached**. Restart Devin to refresh it.
+
+The current layout is covered by synthetic fixtures only and has not been
+checked against a live account. The schema remains private and experimental.
 
 ### Antigravity
 
