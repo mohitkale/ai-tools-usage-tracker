@@ -8,6 +8,31 @@ published.
 
 ## [Unreleased]
 
+### Added
+
+- Setup diagnostics that are safe to share, in Settings and in the collector
+  CLI.
+- Keyboard shortcuts, a visible focus outline, and names for icon buttons.
+- Claude Code and Codex spend limits.
+- A documented provider-adapter interface with contract tests.
+
+### Changed
+
+- Antigravity usage now comes from the official `agy usage --json` command and
+  shows the 5-hour and weekly quota. It needs `agy` 1.5.28 or later. Anyone who
+  had it enabled must enable it again, because the access changed.
+- Cursor is now shown as Grok Build, its new name. Saved settings still work.
+- Devin figures are always marked Cached, because Devin updates them only when
+  it starts.
+- Larger minimum text, higher contrast, and a Settings dialog that fits short
+  screens.
+
+### Fixed
+
+- Devin usage is read from the record that current Devin releases write.
+- GitHub Copilot CLI usage is no longer hidden when a timestamp has no timezone.
+- A 30-day Codex window is labelled "30 day" instead of "43200 minute".
+
 ## [0.2.0] - 2026-08-06
 
 ### Changed

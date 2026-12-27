@@ -16,7 +16,6 @@ from . import __version__
 from .diagnostics import build_diagnostics
 from .fixtures import all_snapshots
 from .model import ProviderSnapshot
-from .providers.antigravity import read_antigravity_usage
 from .providers.claude import MAX_STATUS_PAYLOAD_BYTES, parse_status_payload
 from .providers.claude_setup import (
     ClaudeSetupError,
@@ -24,15 +23,7 @@ from .providers.claude_setup import (
     install_claude_status_line,
     widget_capture_argv,
 )
-from .providers.codex import read_rate_limits, resolve_codex_executable
-from .providers.cursor import read_cursor_usage
-from .providers.devin import read_devin_usage
-from .providers.github_copilot import (
-    GitHubCopilotProbeError,
-    read_copilot_cli_usage,
-    safe_error_guidance,
-    safe_error_status,
-)
+from .adapters import ADAPTERS
 from .storage import SnapshotStore
 from .widget_settings import SUPPORTED_PROVIDERS, WidgetSettings, WidgetSettingsStore
 
@@ -329,6 +320,7 @@ class ProviderCollector:
         self.snapshot_store = SnapshotStore(data_dir)
 
     def collect(self, provider_id: str) -> ProviderDisplay:
+        adapter = ADAPTERS.get(provider_id)
         try:
             if provider_id == "claude":
                 snapshot = self.snapshot_store.load("claude")
@@ -346,26 +338,17 @@ class ProviderCollector:
                         "claude", "Claude", "no_data", "Code setup required"
                     )
                 return display_from_snapshot(snapshot)
-            if provider_id == "codex":
-                executable = resolve_codex_executable()
-                return display_from_snapshot(read_rate_limits(executable))
-            if provider_id == "cursor":
-                return display_from_snapshot(read_cursor_usage())
-            if provider_id == "github_copilot":
-                return display_from_snapshot(read_copilot_cli_usage())
-            if provider_id == "devin":
-                return display_from_snapshot(read_devin_usage())
-            if provider_id == "antigravity":
-                return display_from_snapshot(read_antigravity_usage())
-        except GitHubCopilotProbeError as exc:
-            return error_display(
-                provider_id,
-                safe_error_guidance(exc),
-                safe_error_status(exc),
-            )
-        except Exception:
+            if adapter is not None:
+                snapshot = adapter.read()
+                if snapshot.provider_id != provider_id:
+                    return error_display(provider_id)
+                return display_from_snapshot(snapshot)
+        except Exception as exc:
             # UI errors are intentionally generic. Provider exceptions can contain
             # local paths or unreviewed payload fragments and are never displayed.
+            safe = adapter.explain(exc) if adapter and adapter.explain else None
+            if safe is not None:
+                return error_display(provider_id, safe.detail, safe.status)
             return error_display(provider_id)
         return error_display(provider_id)
 

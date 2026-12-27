@@ -1,7 +1,7 @@
 # Provider names and trademarks
 
 AI Tools Usage Tracker is an independent open-source project. It is not
-affiliated with, endorsed by, or sponsored by Cursor, OpenAI, Anthropic,
+affiliated with, endorsed by, or sponsored by Grok Build, Cursor, OpenAI, Anthropic,
 GitHub, Devin, Google, or the owners of other compatible tools.
 
 Provider names are used only to identify compatible services and interfaces.

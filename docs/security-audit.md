@@ -4,6 +4,11 @@ Audit date: 2026-07-23
 
 Status update: 2026-07-24
 
+Status update: 2026-12-27. Cursor was renamed Grok Build; its access did not
+change. Antigravity is now read by running the official `agy` CLI instead of
+opening its database. This update covers only those two providers and was not a
+new full audit.
+
 ## Executive decision
 
 **Source publication: go.** No critical or high-severity code finding remains
@@ -39,14 +44,17 @@ The review covered:
 
 - Every provider is disabled by default and omitted from the main UI when
   disabled.
-- Only Cursor performs a direct network request. The destination is fixed to
+- Only Grok Build (formerly Cursor) performs a direct network request. The destination is fixed to
   `api2.cursor.sh:443`, TLS uses the system trust store, redirects are not
   followed, and the response is size- and type-bounded.
 - Codex is executed directly with a fixed argument array, a minimal environment,
   analytics disabled, no shell, bounded stdout, and a deadline.
+- Antigravity's `agy` CLI is executed directly with three fixed argument arrays,
+  a minimal environment, no shell, bounded stdout, and a deadline. It is asked
+  for usage only after it reports that it is signed in.
 - Claude receives its payload through the official status-line stdin contract.
   Raw status JSON is not retained.
-- Copilot, Devin, and Antigravity databases are opened read-only/query-only and
+- Copilot and Devin databases are opened read-only/query-only and
   queried only for their exact numeric usage records.
 - Provider database symlinks are rejected. Environment-supplied directories
   are ignored unless absolute.
@@ -82,8 +90,8 @@ The review covered:
 
 | Risk | Severity | Treatment |
 | --- | --- | --- |
-| Cursor requires an existing bearer token to call an undocumented private RPC | Medium | Explicit opt-in, official-host pinning, ephemeral reference, private-experimental label |
-| Copilot, Devin, and Antigravity cache schemas can change without notice | Medium | Exact queries, strict parsers, fail closed, default disabled |
+| Grok Build requires an existing bearer token to call an undocumented private RPC | Medium | Explicit opt-in, official-host pinning, ephemeral reference, private-experimental label |
+| Copilot and Devin cache schemas and the `agy` JSON layout can change without notice | Medium | Exact queries, strict parsers, fail closed, default disabled |
 | Codex app-server is documented as experimental | Low | Exact method, bounded protocol, fail closed |
 | Claude Desktop Chat/free-tier account limits have no reviewed local source | Product limitation | Clearly disclose; do not scrape conversations, cookies, or credentials |
 | Windows/Ubuntu packages pass CI but have not completed clean-machine tester validation | Low | Recruit platform testers before making installation claims |

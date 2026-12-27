@@ -11,8 +11,8 @@ work proceeds only when an integration can meet the project's security model.
 - [x] Offline synthetic demo mode
 - [x] Product screenshots and a detailed-to-compact-to-settings demo
 - [ ] Clean-machine source testing on all supported platforms
-- [ ] Redacted setup diagnostics for compatibility reports
-- [ ] Accessibility and keyboard-navigation review
+- [x] Redacted setup diagnostics for compatibility reports
+- [x] Accessibility and keyboard-navigation review
 
 ## Next: first public binary release
 
@@ -27,10 +27,12 @@ work proceeds only when an integration can meet the project's security model.
 
 ## Later: validated product improvements
 
-- [ ] Document a stable provider-adapter interface
+- [x] Document a stable provider-adapter interface
 - [ ] Improve provider health and setup diagnostics
 - [ ] Review high-DPI behavior on Windows and Linux
 - [ ] Improve compact-mode accessibility
+- [ ] Support screen readers once Tk 9.1 is common in Python installations
+- [ ] Retake the product screenshots with the current names and text sizes
 - [ ] Evaluate additional providers requested by the community
 
 New provider requests should identify an official API, CLI, local process, or

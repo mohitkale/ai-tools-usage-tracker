@@ -21,7 +21,7 @@
 
   <rect class="box" x="42" y="92" width="210" height="150" rx="16"/>
   <text class="title" x="147" y="137" text-anchor="middle">Installed AI tools</text>
-  <text class="body" x="147" y="173" text-anchor="middle">Cursor · Codex</text>
+  <text class="body" x="147" y="173" text-anchor="middle">Grok Build · Codex</text>
   <text class="body" x="147" y="198" text-anchor="middle">Claude · Copilot</text>
   <text class="body" x="147" y="223" text-anchor="middle">Devin · Antigravity</text>
 
