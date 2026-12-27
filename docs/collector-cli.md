@@ -17,6 +17,27 @@ python3 scripts/usage_probe.py --pretty verify-fixtures
 The `fixture` command emits synthetic snapshots for every supported provider.
 It does not access the filesystem or network.
 
+## Setup diagnostics
+
+Describe the local setup for a bug report:
+
+```bash
+python3 scripts/usage_probe.py --pretty diagnostics
+```
+
+The same report is available in the widget under **Settings → Copy
+diagnostics**, where it also includes the last result of each enabled provider.
+
+It lists the app, OS, Python, and Tk versions, the widget preferences, and
+whether each enabled provider's data source was found. Providers that are off
+are not looked at. Files are checked by metadata only and never opened, except
+Claude's settings file, which is read to see whether the status line is ours.
+Antigravity's data source is reported as `not_checked`.
+
+The report never contains usage figures, account details, tokens, email
+addresses, usernames, hostnames, or paths. It is built only from fixed words,
+version numbers, and booleans, so there is nothing to redact.
+
 ## Claude Code
 
 Parse an official Claude Code status-line payload from stdin:

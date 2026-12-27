@@ -19,6 +19,13 @@ The settings file is size-bounded, rejects symlinks and non-regular files, and
 uses user-only directory and file permissions on POSIX systems. It never stores
 tokens, cookies, account details, usage responses, paths, or provider payloads.
 
+## Setup diagnostics
+
+**Settings → Copy diagnostics** puts a short setup report on the clipboard. The
+app does not send or save it. Every value is a fixed word, a version number, or
+a boolean; see [collector-cli.md](collector-cli.md#setup-diagnostics). Demo mode
+reports preferences only and does not look at provider files.
+
 ## Refresh behavior
 
 Enabled collectors run on background daemon threads. UI updates pass only the

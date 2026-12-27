@@ -49,6 +49,12 @@ body:
     validations:
       required: true
   - type: textarea
+    id: diagnostics
+    attributes:
+      label: Setup diagnostics
+      description: In the widget, open Settings and choose "Copy diagnostics". The report has no paths, account details, or usage figures.
+      render: json
+  - type: textarea
     id: steps
     attributes:
       label: Reproduction steps
