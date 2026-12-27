@@ -1,200 +1,341 @@
 from __future__ import annotations
 
-import base64
 from datetime import UTC, datetime
+import json
+import math
 import os
 from pathlib import Path
-import sqlite3
-import sys
-from typing import Iterator
-from urllib.parse import quote
+import re
+import shutil
+import signal
+import subprocess
+import tempfile
+from threading import Thread
+import time
+from typing import Any, BinaryIO, Sequence
 
 from ..model import DataSource, ProviderSnapshot, QuotaWindow, SnapshotStatus, utc_now
 from ..security import absolute_environment_path
 
 
-MODEL_CREDITS_KEY = "antigravityUnifiedStateSync.modelCredits"
-AVAILABLE_CREDITS_KEY = "availableCreditsSentinelKey"
-MAX_STATE_CHARACTERS = 32 * 1024
-MAX_PROTOBUF_FIELDS = 64
+# `agy usage --json` arrived in 1.5.22. 1.5.28 added `agy login --status` and
+# stopped reporting a missing count as zero remaining, so it is the oldest
+# version this adapter trusts.
+MINIMUM_AGY_VERSION = (1, 5, 28)
+MAX_REPORT_BYTES = 1024 * 1024
+MAX_VERSION_BYTES = 256
+MAX_GROUPS = 16
+MAX_BUCKETS_PER_GROUP = 16
+MAX_WINDOWS = 12
+# A cold start of the official CLI can take more than a minute.
+DEFAULT_TIMEOUT_SECONDS = 90.0
+VERSION_PATTERN = re.compile(rb"\s*v?(\d{1,4})\.(\d{1,4})\.(\d{1,4})\s*")
+
+WINDOW_KINDS = {
+    "5h": ("5h", "5 hour", 5 * 60 * 60),
+    "weekly": ("weekly", "weekly", 7 * 24 * 60 * 60),
+}
 
 
 class AntigravityProbeError(RuntimeError):
-    """A deliberately non-sensitive Antigravity local-state failure."""
+    """A deliberately non-sensitive Antigravity CLI failure."""
 
 
-def default_antigravity_database() -> Path:
-    if sys.platform == "darwin":
-        return (
-            Path.home()
-            / "Library"
-            / "Application Support"
-            / "Antigravity"
-            / "User"
-            / "globalStorage"
-            / "state.vscdb"
-        )
-    if os.name == "nt":
-        base = absolute_environment_path("APPDATA")
-        if base is None:
-            base = Path.home() / "AppData" / "Roaming"
-        return base / "Antigravity" / "User" / "globalStorage" / "state.vscdb"
-    base = absolute_environment_path("XDG_CONFIG_HOME") or Path.home() / ".config"
-    return base / "Antigravity" / "User" / "globalStorage" / "state.vscdb"
-
-
-def _read_model_credits(database: Path) -> str:
-    if database.is_symlink():
-        raise AntigravityProbeError("Antigravity's local state database is a symlink")
+def _usable_executable(candidate: Path) -> Path | None:
     try:
-        resolved = database.expanduser().resolve(strict=True)
-    except OSError as exc:
-        raise AntigravityProbeError("Antigravity's local usage cache was not found") from exc
+        resolved = candidate.resolve()
+    except OSError:
+        return None
     if not resolved.is_file():
-        raise AntigravityProbeError("Antigravity's local usage cache was not found")
-    uri = f"file:{quote(str(resolved), safe='/:')}?mode=ro"
-    try:
-        connection = sqlite3.connect(uri, uri=True, timeout=1, isolation_level=None)
+        return None
+    if os.name != "nt" and not os.access(resolved, os.X_OK):
+        return None
+    return resolved
+
+
+def resolve_agy_executable() -> Path:
+    """Find the official CLI in its installer's own target, then on PATH."""
+    candidates: list[Path] = []
+    if os.name == "nt":
+        local_app_data = absolute_environment_path("LOCALAPPDATA")
+        if local_app_data:
+            candidates.append(local_app_data / "agy" / "bin" / "agy.exe")
+    else:
+        candidates.append(Path.home() / ".local" / "bin" / "agy")
+    discovered = shutil.which("agy")
+    if discovered:
+        candidates.append(Path(discovered))
+    for candidate in candidates:
+        resolved = _usable_executable(candidate)
+        if resolved is not None:
+            return resolved
+    raise AntigravityProbeError("Antigravity CLI was not found")
+
+
+def _minimal_environment() -> dict[str, str]:
+    # API-key and token variables are intentionally excluded. The CLI uses its
+    # own saved login, which on Linux needs the session bus to reach the keyring.
+    allowed = {
+        "APPDATA",
+        "COMSPEC",
+        "DBUS_SESSION_BUS_ADDRESS",
+        "HOME",
+        "LANG",
+        "LC_ALL",
+        "LOCALAPPDATA",
+        "PATH",
+        "PATHEXT",
+        "SYSTEMROOT",
+        "TEMP",
+        "TMP",
+        "TMPDIR",
+        "USERPROFILE",
+        "WINDIR",
+        "XDG_CONFIG_HOME",
+        "XDG_DATA_HOME",
+        "XDG_RUNTIME_DIR",
+    }
+    environment = {key: value for key, value in os.environ.items() if key in allowed}
+    environment["NO_COLOR"] = "1"
+    # Versions before 1.6.2 honor only the literal "true".
+    environment["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true"
+    return environment
+
+
+def _stop(process: subprocess.Popen[bytes]) -> None:
+    """Stop only the process group this adapter started."""
+    if process.poll() is None:
         try:
-            connection.execute("PRAGMA query_only = ON")
-            row = connection.execute(
-                "SELECT value FROM ItemTable WHERE key = ? LIMIT 1", (MODEL_CREDITS_KEY,)
-            ).fetchone()
-        finally:
-            connection.close()
-    except sqlite3.Error as exc:
-        raise AntigravityProbeError(
-            "Antigravity's local usage cache could not be read safely"
-        ) from exc
-    if row is None or not isinstance(row[0], str):
-        raise AntigravityProbeError("Antigravity has not cached model credits yet")
-    if len(row[0]) > MAX_STATE_CHARACTERS:
-        raise AntigravityProbeError("Antigravity's model-credit cache is too large")
-    return row[0]
+            if os.name == "nt":
+                process.kill()
+            else:
+                os.killpg(process.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            process.kill()
+    process.wait(timeout=5)
 
 
-def _varint(payload: bytes, position: int) -> tuple[int, int]:
-    value = 0
-    for shift in range(0, 70, 7):
-        if position >= len(payload):
-            raise ValueError("truncated Antigravity protobuf")
-        byte = payload[position]
-        position += 1
-        value |= (byte & 0x7F) << shift
-        if not byte & 0x80:
-            return value, position
-    raise ValueError("oversized Antigravity protobuf varint")
-
-
-def _fields(payload: bytes) -> Iterator[tuple[int, int, int | bytes]]:
-    position = 0
-    count = 0
-    while position < len(payload):
-        count += 1
-        if count > MAX_PROTOBUF_FIELDS:
-            raise ValueError("Antigravity protobuf has too many fields")
-        key, position = _varint(payload, position)
-        number, wire = key >> 3, key & 7
-        if number == 0:
-            raise ValueError("invalid Antigravity protobuf field")
-        if wire == 0:
-            value, position = _varint(payload, position)
-        elif wire == 2:
-            size, position = _varint(payload, position)
-            end = position + size
-            if end > len(payload):
-                raise ValueError("truncated Antigravity protobuf field")
-            value = payload[position:end]
-            position = end
-        else:
-            raise ValueError("unsupported Antigravity protobuf field")
-        yield number, wire, value
-
-
-def _decode_base64(value: str | bytes, field: str) -> bytes:
-    try:
-        raw = value.encode("ascii") if isinstance(value, str) else value
-        return base64.b64decode(raw, validate=True)
-    except (UnicodeEncodeError, ValueError) as exc:
-        raise ValueError(f"Antigravity {field} is invalid") from exc
-
-
-def parse_model_credits(
-    encoded: str,
+def _run(
+    executable: Path,
+    arguments: Sequence[str],
     *,
+    deadline: float,
+    limit: int,
+) -> tuple[int, bytes]:
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise AntigravityProbeError("Antigravity CLI timed out")
+    with tempfile.TemporaryDirectory(prefix="ai-usage-agy-") as private_cwd:
+        process = subprocess.Popen(
+            [str(executable), *arguments],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            # The CLI can name the signed-in account on stderr.
+            stderr=subprocess.DEVNULL,
+            cwd=private_cwd,
+            env=_minimal_environment(),
+            shell=False,
+            start_new_session=os.name != "nt",
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        output: list[bytes] = []
+
+        def read(stream: BinaryIO) -> None:
+            try:
+                output.append(stream.read(limit + 1))
+            except (OSError, ValueError):
+                pass
+
+        assert process.stdout is not None
+        reader = Thread(target=read, args=(process.stdout,), daemon=True)
+        reader.start()
+        try:
+            reader.join(remaining)
+            if reader.is_alive() or not output:
+                raise AntigravityProbeError("Antigravity CLI timed out")
+            if len(output[0]) > limit:
+                raise AntigravityProbeError(
+                    "Antigravity CLI output exceeded the size limit"
+                )
+            try:
+                code = process.wait(max(deadline - time.monotonic(), 0.1))
+            except subprocess.TimeoutExpired as exc:
+                raise AntigravityProbeError("Antigravity CLI timed out") from exc
+            return code, output[0]
+        finally:
+            _stop(process)
+            reader.join(1)
+            if not reader.is_alive():
+                process.stdout.close()
+
+
+def _parse_version(payload: bytes) -> tuple[int, int, int] | None:
+    match = VERSION_PATTERN.fullmatch(payload)
+    if match is None:
+        return None
+    major, minor, patch = (int(part) for part in match.groups())
+    return major, minor, patch
+
+
+def _reset_time(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value or len(value) > 64:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError("Antigravity reset time is invalid") from exc
+    if parsed.tzinfo is None:
+        raise ValueError("Antigravity reset time requires a timezone")
+    # The CLI writes a zero timestamp when no reset is scheduled.
+    return parsed.astimezone(UTC) if 2000 <= parsed.year <= 2100 else None
+
+
+def _quantity(value: Any, field: str) -> float | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"Antigravity {field} must be numeric")
+    number = float(value)
+    if not math.isfinite(number) or number < 0:
+        raise ValueError(f"Antigravity {field} is out of range")
+    return number
+
+
+def _family(bucket_id: Any) -> tuple[str, str]:
+    # Group and bucket names are provider-controlled text, so rows are labeled
+    # from the reviewed identifiers only.
+    if bucket_id in ("gemini-5h", "gemini-weekly"):
+        return "gemini", "Gemini"
+    if bucket_id in ("3p-5h", "3p-weekly"):
+        return "third_party", "Claude/GPT"
+    return "other", "Other"
+
+
+def parse_usage_report(
+    payload: bytes,
+    *,
+    source: DataSource = DataSource.OFFICIAL_LOCAL_PROCESS,
     collected_at: datetime | None = None,
 ) -> ProviderSnapshot:
-    if not isinstance(encoded, str) or len(encoded) > MAX_STATE_CHARACTERS:
-        raise ValueError("Antigravity model-credit payload is invalid")
-    outer = _decode_base64(encoded, "model-credit payload")
-    available: float | None = None
-    for number, wire, raw_entry in _fields(outer):
-        if number != 1 or wire != 2 or not isinstance(raw_entry, bytes):
-            continue
-        key: str | None = None
-        wrapped: bytes | None = None
-        for entry_number, entry_wire, entry_value in _fields(raw_entry):
-            if entry_number == 1 and entry_wire == 2 and isinstance(entry_value, bytes):
-                try:
-                    key = entry_value.decode("utf-8")
-                except UnicodeDecodeError as exc:
-                    raise ValueError("Antigravity model-credit key is invalid") from exc
-            elif entry_number == 2 and entry_wire == 2 and isinstance(entry_value, bytes):
-                wrapped = entry_value
-        if key != AVAILABLE_CREDITS_KEY or wrapped is None:
-            continue
-        encoded_value = next(
-            (
-                value
-                for field_number, field_wire, value in _fields(wrapped)
-                if field_number == 1 and field_wire == 2 and isinstance(value, bytes)
-            ),
-            None,
-        )
-        if encoded_value is None:
-            raise ValueError("Antigravity available credits are invalid")
-        value_payload = _decode_base64(encoded_value, "available credits")
-        value = next(
-            (
-                item
-                for field_number, field_wire, item in _fields(value_payload)
-                if field_number == 2 and field_wire == 0 and isinstance(item, int)
-            ),
-            None,
-        )
-        if value is None:
-            raise ValueError("Antigravity available credits are invalid")
-        available = float(value)
+    """Normalize quota limits; every other field in the report is discarded."""
+    if len(payload) > MAX_REPORT_BYTES:
+        raise ValueError("Antigravity usage report exceeds the size limit")
+    try:
+        document = json.loads(payload)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("Antigravity usage report is not valid JSON") from exc
+    if not isinstance(document, dict) or document.get("status") != "SUCCESS":
+        raise ValueError("Antigravity usage report was not successful")
+    command = document.get("command")
+    data = command.get("data") if isinstance(command, dict) else None
+    groups = data.get("groups") if isinstance(data, dict) else None
+    if not isinstance(groups, list) or len(groups) > MAX_GROUPS:
+        raise ValueError("Antigravity usage report has an unsupported format")
 
+    windows: list[QuotaWindow] = []
+    used_ids: set[str] = set()
+    for group in groups:
+        buckets = group.get("buckets") if isinstance(group, dict) else None
+        if buckets is None:
+            continue
+        if not isinstance(buckets, list) or len(buckets) > MAX_BUCKETS_PER_GROUP:
+            raise ValueError("Antigravity usage report has an unsupported format")
+        for bucket in buckets:
+            if not isinstance(bucket, dict):
+                raise ValueError("Antigravity usage limit must be an object")
+            # A disabled limit can still carry a full allowance that does not
+            # apply, for example a 5-hour limit once the weekly one is spent.
+            if bucket.get("disabled") is True:
+                continue
+            fraction = _quantity(bucket.get("remaining_fraction"), "remaining fraction")
+            amount = _quantity(bucket.get("remaining_amount"), "remaining amount")
+            if fraction is None and amount is None:
+                continue
+            family_id, family_label = _family(bucket.get("id"))
+            kind = bucket.get("window")
+            window_id, window_label, seconds = WINDOW_KINDS.get(
+                kind if isinstance(kind, str) else "", ("quota", "quota", None)
+            )
+            base_id = f"{family_id}_{window_id}"
+            unique_id, suffix = base_id, 2
+            while unique_id in used_ids:
+                unique_id = f"{base_id}_{suffix}"
+                suffix += 1
+            used_ids.add(unique_id)
+            used_percent = (
+                None if fraction is None else 100 - min(fraction, 1.0) * 100
+            )
+            windows.append(
+                QuotaWindow(
+                    id=unique_id,
+                    label=f"{family_label} {window_label}",
+                    unit="percent" if fraction is not None else "count",
+                    remaining=amount if fraction is None else None,
+                    used_percent=used_percent,
+                    window_seconds=seconds,
+                    resets_at=_reset_time(bucket.get("reset_time")),
+                )
+            )
+    if len(windows) > MAX_WINDOWS:
+        raise ValueError("Antigravity usage report has too many limits")
+
+    # Stable sort: the shortest window leads, as it does for other providers.
+    windows.sort(key=lambda window: window.window_seconds or math.inf)
     now = collected_at or utc_now()
-    if available is None:
+    if not windows:
         return ProviderSnapshot(
             provider_id="antigravity",
             display_name="Antigravity",
             status=SnapshotStatus.NO_DATA,
-            source=DataSource.PRIVATE_LOCAL_STATE,
+            source=source,
             collected_at=now,
-            message="Antigravity has not cached available AI credits.",
+            message="Antigravity reported no metered limits for this account.",
         )
     return ProviderSnapshot(
         provider_id="antigravity",
         display_name="Antigravity",
         status=SnapshotStatus.AVAILABLE,
-        source=DataSource.PRIVATE_LOCAL_STATE,
+        source=source,
         collected_at=now,
-        windows=(
-            QuotaWindow(
-                id="model_credits",
-                label="AI credits",
-                unit="credits",
-                remaining=available,
-            ),
-        ),
+        windows=tuple(windows),
     )
 
 
-def read_antigravity_usage(database: Path | None = None) -> ProviderSnapshot:
-    source = database or default_antigravity_database()
-    encoded = _read_model_credits(source)
-    collected_at = datetime.fromtimestamp(source.expanduser().resolve().stat().st_mtime, UTC)
-    return parse_model_credits(encoded, collected_at=collected_at)
+def read_antigravity_usage(
+    executable: Path | None = None,
+    *,
+    timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+) -> ProviderSnapshot:
+    """Ask the official CLI for quota. It never sees a prompt or starts a login."""
+    if timeout_seconds <= 0 or timeout_seconds > 120:
+        raise ValueError("Antigravity timeout must be between 0 and 120 seconds")
+    agy = executable or resolve_agy_executable()
+    deadline = time.monotonic() + timeout_seconds
+
+    code, output = _run(agy, ("--version",), deadline=deadline, limit=MAX_VERSION_BYTES)
+    version = _parse_version(output) if code == 0 else None
+    if version is None or version < MINIMUM_AGY_VERSION:
+        raise AntigravityProbeError("Antigravity CLI 1.5.28 or later is required")
+
+    # Checked first so that a signed-out refresh cannot open a browser sign-in.
+    code, _ = _run(
+        agy, ("login", "--status"), deadline=deadline, limit=MAX_REPORT_BYTES
+    )
+    if code != 0:
+        raise AntigravityProbeError("Antigravity CLI is not signed in")
+
+    # The CLI log can contain the signed-in address, so it goes nowhere.
+    code, output = _run(
+        agy,
+        ("--log-file", os.devnull, "usage", "--json"),
+        deadline=deadline,
+        limit=MAX_REPORT_BYTES,
+    )
+    if code != 0:
+        raise AntigravityProbeError("Antigravity CLI could not report usage")
+    try:
+        return parse_usage_report(output)
+    except ValueError as exc:
+        raise AntigravityProbeError(
+            "Antigravity CLI returned an unsupported usage report"
+        ) from exc

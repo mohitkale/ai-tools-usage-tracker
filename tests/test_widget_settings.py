@@ -40,6 +40,28 @@ class WidgetSettingsStoreTests(unittest.TestCase):
             if os.name != "nt":
                 self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
+    def test_changed_access_needs_new_consent(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            store = WidgetSettingsStore(Path(directory))
+            document = {
+                "schema_version": 1,
+                "enabled_providers": ["antigravity", "codex"],
+                "refresh_minutes": 5,
+                "always_on_top": True,
+            }
+            store.path.write_text(json.dumps(document), encoding="utf-8")
+            self.assertEqual(store.load().enabled_providers, frozenset({"codex"}))
+
+            document["schema_version"] = 2
+            store.path.write_text(json.dumps(document), encoding="utf-8")
+            self.assertIn("antigravity", store.load().enabled_providers)
+
+            for version in (0, 3, True, "2", [2]):
+                document["schema_version"] = version
+                store.path.write_text(json.dumps(document), encoding="utf-8")
+                with self.subTest(version=version), self.assertRaises(ValueError):
+                    store.load()
+
     def test_rejects_unknown_provider(self) -> None:
         with self.assertRaises(ValueError):
             WidgetSettings(enabled_providers=frozenset({"unknown"}))

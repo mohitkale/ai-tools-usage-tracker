@@ -9,6 +9,7 @@ from typing import Any, Sequence
 from .discovery import discover_all
 from .fixtures import all_snapshots
 from .manifest import load_manifest
+from .providers.antigravity import AntigravityProbeError, read_antigravity_usage
 from .providers.claude import MAX_STATUS_PAYLOAD_BYTES, parse_status_payload
 from .providers.codex import CodexProbeError, read_rate_limits, resolve_codex_executable
 from .providers.cursor import CursorProbeError, read_cursor_usage
@@ -87,6 +88,15 @@ def _parser() -> argparse.ArgumentParser:
     codex_live.add_argument(
         "--executable",
         help="explicit Codex executable path; otherwise resolve codex from PATH",
+    )
+    antigravity_live = subparsers.add_parser(
+        "antigravity-live",
+        help="read model quota through the official Antigravity CLI",
+    )
+    antigravity_live.add_argument(
+        "--allow-official-process",
+        action="store_true",
+        help="confirm that agy may use its own authentication and provider connection",
     )
     cursor_live = subparsers.add_parser(
         "cursor-live",
@@ -167,6 +177,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             executable = resolve_codex_executable(args.executable)
             snapshot = read_rate_limits(executable)
             _print_json(snapshot.to_dict(), args.pretty)
+        elif args.command == "antigravity-live":
+            if not args.allow_official_process:
+                raise ValueError(
+                    "antigravity-live requires --allow-official-process; "
+                    "no process was started"
+                )
+            _print_json(read_antigravity_usage().to_dict(), args.pretty)
         elif args.command == "cursor-live":
             if not args.allow_private_cursor_session:
                 raise ValueError(
@@ -196,6 +213,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         return 0
     except (
+        AntigravityProbeError,
         CodexProbeError,
         CursorProbeError,
         OSError,

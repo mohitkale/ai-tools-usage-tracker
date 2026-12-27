@@ -119,9 +119,26 @@ therefore classified as private experimental state.
 
 ### Antigravity
 
-The installed Antigravity app was verified to cache an exact model-credit
-record separately from its OAuth record. The adapter decodes only the available
-credit integer and marks old cache data as cached. Antigravity's documented
-baseline model-quota view remains interactive and is not scraped. The local
-cache schema is undocumented and is therefore classified as private
-experimental state.
+Google documents [`agy usage`](https://antigravity.google/docs/cli/commands/usage/)
+for checking model quota from a script. It was added in CLI 1.5.22. The adapter
+requires 1.5.28, which added `agy login --status` and
+[stopped reporting a missing count as zero](https://github.com/google-antigravity/antigravity-cli/blob/main/CHANGELOG.md).
+
+The adapter:
+
+- Starts `agy` directly without a shell, with closed stdin, discarded stderr,
+  a private temporary working directory, and a minimal environment.
+- Checks the version and sign-in state first, so a refresh never opens a
+  browser sign-in.
+- Discards the CLI log, which can name the signed-in account.
+- Labels rows from reviewed limit identifiers, not from text in the report.
+- Skips limits marked `disabled` and limits without a reported value.
+
+Google documents the command but not the JSON layout. The parser therefore
+follows the layout that several independent open-source clients read, is covered
+by synthetic fixtures only, and has **not** been exercised against a live
+account. It stays experimental and fails closed on anything unexpected.
+
+Earlier versions read a model-credit value from the desktop app's private
+database. That reader was removed: credits are now an optional overage balance
+and the quota itself was never in that record.

@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 
 from .manifest import ProviderManifest
+from .providers.antigravity import AntigravityProbeError, resolve_agy_executable
 from .providers.codex import CodexProbeError, resolve_codex_executable
 
 
@@ -39,6 +40,12 @@ def discover_provider(provider: ProviderManifest) -> DiscoveryResult:
             resolve_codex_executable()
             detected_name = "codex"
         except CodexProbeError:
+            pass
+    elif provider.id == "antigravity":
+        try:
+            resolve_agy_executable()
+            detected_name = "agy"
+        except AntigravityProbeError:
             pass
     for executable in provider.executables:
         if detected_name is not None:
