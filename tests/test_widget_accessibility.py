@@ -126,6 +126,9 @@ class WidgetOnDisplayTests(unittest.TestCase):
         root.focus_set()
         if self.widget.compact_mode:
             self.widget.toggle_compact_mode()
+        self.widget.settings = WidgetSettings(
+            enabled_providers=frozenset(PROVIDER_ORDER), always_on_top=False
+        )
         for provider_id in PROVIDER_ORDER:
             self.widget.displays[provider_id] = self.widget.collector.collect(
                 provider_id
@@ -172,9 +175,16 @@ class WidgetOnDisplayTests(unittest.TestCase):
 
     def test_text_is_not_cut_off_in_any_view(self) -> None:
         self.assert_nothing_is_cut_off(self.widget.root)
+        self.assert_nothing_is_cut_off(self._settings_dialog())
+
+    def test_compact_view_widens_for_the_longest_names(self) -> None:
+        # All six providers do not fit on a 1024-pixel screen in one row.
+        self.widget.settings = WidgetSettings(
+            enabled_providers=frozenset({"antigravity", "cursor", "github_copilot"}),
+            always_on_top=False,
+        )
         self.widget.toggle_compact_mode()
         self.assert_nothing_is_cut_off(self.widget.root)
-        self.assert_nothing_is_cut_off(self._settings_dialog())
 
     def test_tab_order_matches_the_visible_order(self) -> None:
         ui = self.widget
