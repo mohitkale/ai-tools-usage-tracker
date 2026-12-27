@@ -199,7 +199,7 @@ class AntigravityProcessTests(unittest.TestCase):
         with (
             tempfile.TemporaryDirectory() as directory,
             patch(
-                "ai_usage_tracker.widget.read_antigravity_usage",
+                "ai_usage_tracker.providers.antigravity.resolve_agy_executable",
                 side_effect=AntigravityProbeError("CANARY_SECRET_DETAIL"),
             ),
         ):
