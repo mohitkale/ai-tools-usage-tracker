@@ -1679,6 +1679,30 @@ class UsageWidget:
         )
         self.refresh_all(force=True)
 
+    def _fit_provider_view(self, dialog: Any, view: Any, content: Any) -> None:
+        """Scroll the provider list when the whole dialog cannot fit the screen."""
+        view.configure(height=1)
+        dialog.update_idletasks()
+        width, height = content.winfo_reqwidth(), content.winfo_reqheight()
+        available = (
+            dialog.winfo_screenheight() - self.SCREEN_MARGIN - dialog.winfo_reqheight()
+        )
+        visible = min(height, max(available, 120))
+        view.configure(
+            width=width, height=visible, scrollregion=(0, 0, width, height)
+        )
+        if visible == height:
+            return
+        scrollbar = self.tk.Scrollbar(dialog, command=view.yview, takefocus=0)
+        scrollbar.place(
+            in_=view, relx=1, x=2, rely=0, relheight=1, anchor="nw", bordermode="outside"
+        )
+        view.configure(yscrollcommand=scrollbar.set)
+        dialog.bind(
+            "<MouseWheel>",
+            lambda event: view.yview_scroll(-1 if event.delta > 0 else 1, "units"),
+        )
+
     def open_settings(self) -> None:
         dialog = self.tk.Toplevel(self.root)
         dialog.title("AI Tools Usage Tracker Settings")
@@ -1792,7 +1816,7 @@ class UsageWidget:
         ).pack(side="left")
 
         actions = self.tk.Frame(dialog, bg=self.BG)
-        actions.pack(fill="x", padx=20, pady=(12, 8))
+        actions.pack(fill="x", padx=20, pady=(18, 15))
         self._button(actions, "Cancel", dialog.destroy).pack(side="right")
 
         def save() -> None:
@@ -1841,30 +1865,6 @@ class UsageWidget:
         dialog.bind("<Escape>", close_dialog)
         dialog.bind("<Destroy>", restore_focus)
         first_checkbox.focus_set()
-
-    def _fit_provider_view(self, dialog: Any, view: Any, content: Any) -> None:
-        """Scroll the provider list when the whole dialog cannot fit the screen."""
-        view.configure(height=1)
-        dialog.update_idletasks()
-        width, height = content.winfo_reqwidth(), content.winfo_reqheight()
-        available = (
-            dialog.winfo_screenheight() - self.SCREEN_MARGIN - dialog.winfo_reqheight()
-        )
-        visible = min(height, max(available, 120))
-        view.configure(
-            width=width, height=visible, scrollregion=(0, 0, width, height)
-        )
-        if visible == height:
-            return
-        scrollbar = self.tk.Scrollbar(dialog, command=view.yview, takefocus=0)
-        scrollbar.place(
-            in_=view, relx=1, x=2, rely=0, relheight=1, anchor="nw", bordermode="outside"
-        )
-        view.configure(yscrollcommand=scrollbar.set)
-        dialog.bind(
-            "<MouseWheel>",
-            lambda event: view.yview_scroll(-1 if event.delta > 0 else 1, "units"),
-        )
 
     def close(self) -> None:
         self.closed = True
