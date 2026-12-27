@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 from queue import Empty, Queue
+import re
 import shutil
 import subprocess
 import sys
@@ -20,6 +21,7 @@ from ..security import absolute_environment_path
 
 MAX_PROTOCOL_LINE_BYTES = 1024 * 1024
 DEFAULT_TIMEOUT_SECONDS = 15.0
+DECIMAL_PATTERN = re.compile(r"[0-9]{1,15}(?:\.[0-9]{1,30})?")
 
 
 class CodexProbeError(RuntimeError):
@@ -56,7 +58,46 @@ def _window_label(duration_minutes: int | None, fallback: str) -> str:
     }
     if duration_minutes is None:
         return fallback
-    return labels.get(duration_minutes, f"{duration_minutes} minute")
+    if duration_minutes in labels:
+        return labels[duration_minutes]
+    for minutes, unit in ((1440, "day"), (60, "hour")):
+        if duration_minutes % minutes == 0:
+            return f"{duration_minutes // minutes} {unit}"
+    return f"{duration_minutes} minute"
+
+
+def _decimal(value: Any, field: str) -> float:
+    if not isinstance(value, str) or not DECIMAL_PATTERN.fullmatch(value):
+        raise ValueError(f"{field} must be a decimal string")
+    return float(value)
+
+
+def _spend_limit(value: Any) -> QuotaWindow:
+    if not isinstance(value, dict):
+        raise ValueError("Codex individualLimit must be an object")
+    field = "rateLimits.individualLimit"
+    unit = value.get("unit")
+    if unit not in (None, "credit", "usd"):
+        raise ValueError("Codex individualLimit has an unsupported unit")
+    # The documentation defines a missing unit as credits.
+    scale = 100 if unit == "usd" else 1
+    limit = None
+    used_percent = None
+    # Without a cap the percentage is only a compatibility placeholder.
+    if value.get("limit") != "unlimited":
+        limit = _decimal(value.get("limit"), f"{field}.limit") * scale
+        used_percent = 100 - _number(
+            value.get("remainingPercent"), f"{field}.remainingPercent"
+        )
+    return QuotaWindow(
+        id="spend_limit",
+        label="Spend limit" if limit is not None else "Spend",
+        unit="currency_cents" if unit == "usd" else "credits",
+        used=_decimal(value.get("used"), f"{field}.used") * scale,
+        limit=limit,
+        used_percent=used_percent,
+        resets_at=_reset_time(value.get("resetsAt"), f"{field}.resetsAt"),
+    )
 
 
 def parse_rate_limits_result(
@@ -117,6 +158,10 @@ def parse_rate_limits_result(
                 ),
             )
         )
+
+    individual_limit = rate_limits.get("individualLimit")
+    if individual_limit is not None:
+        windows.append(_spend_limit(individual_limit))
 
     if not windows:
         return ProviderSnapshot(

@@ -43,6 +43,33 @@ class ClaudeStatusParserTests(unittest.TestCase):
         self.assertNotIn("CANARY_SECRET", serialized)
         self.assertNotIn("session_id", serialized)
 
+    def test_gateway_spend_limit_replaces_the_context_fallback(self) -> None:
+        spend = {"used_percentage": 140, "resets_at": 1785110400, "period": "CANARY"}
+        for amounts, unit, used in (
+            ({}, "percent", None),
+            ({"used_usd": 70}, "percent", None),
+            ({"used_usd": 70, "limit_usd": 50}, "currency_cents", 7000),
+        ):
+            payload = json.dumps(
+                {
+                    "rate_limits": {"spend_limit": {**spend, **amounts}},
+                    "context_window": {"used_percentage": 5},
+                }
+            ).encode()
+            with self.subTest(amounts=amounts):
+                snapshot = parse_status_payload(payload, collected_at=self.now)
+                (window,) = snapshot.windows
+                self.assertEqual(window.id, "spend_limit")
+                self.assertEqual(window.used_percent, 100)
+                self.assertEqual((window.unit, window.used), (unit, used))
+                self.assertNotIn("CANARY", json.dumps(snapshot.to_dict()))
+
+    def test_malformed_spend_limit_fails_closed(self) -> None:
+        for spend in ([], {}, {"used_percentage": "10"}, {"used_percentage": -1}):
+            payload = json.dumps({"rate_limits": {"spend_limit": spend}}).encode()
+            with self.subTest(spend=spend), self.assertRaises(ValueError):
+                parse_status_payload(payload, collected_at=self.now)
+
     def test_absent_rate_limits_returns_no_data(self) -> None:
         snapshot = parse_status_payload(b"{}", collected_at=self.now)
         self.assertEqual(snapshot.status, SnapshotStatus.NO_DATA)
